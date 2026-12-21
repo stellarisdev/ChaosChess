@@ -66,26 +66,55 @@ defineModifier({
   id: 'dice-combat', icon: 'casino',
   name: 'Dice Combat',
   origin: 'Dungeons & Dragons',
-  description: 'Captures aren\'t guaranteed. Roll a d20 and add the attacker\'s bonus; you need to beat the target\'s armour class. A miss wastes your turn. Natural 20 always hits, natural 1 always misses.',
+  description: 'Captures are decided by a d20: even rolls capture, odd rolls fail (wasting the turn). Rolling a 1 backfires — the defending piece captures the attacker automatically.',
   duration: [8, 14],
   resolveMove(s, inst, ctx) {
     const m = ctx.move;
     if (!m.captured) return;
-    const atk = combatStats(m.piece.type), def = combatStats(m.captured.type);
     const roll = randInt(1, 20);
-    const total = roll + atk.atk;
-    const hit = roll === 20 || (roll !== 1 && total >= def.ac);
+    const even = roll % 2 === 0;
     const who = `${colorName(m.piece.color)}'s ${pieceName(m.piece)}`;
-    const verdict = roll === 20 ? 'critical hit!' : roll === 1 ? 'critical miss!' : hit ? 'hit!' : 'miss!';
-    announce(s, `${who} attacks the ${pieceName(m.captured)} on ${sqName(s, m.tr, m.tc)}: rolled ${roll} + ${atk.atk} = ${total} vs AC ${def.ac}, ${verdict}`, {
+    const defWho = `${colorName(m.captured.color)}'s ${pieceName(m.captured)}`;
+    let verdict, text;
+    if (roll === 1) {
+      verdict = 'counter-captured!';
+      text = `${who} attacks the ${pieceName(m.captured)} on ${sqName(s, m.tr, m.tc)}: rolled 1 — ${defWho} captures the attacker automatically!`;
+    } else if (even) {
+      verdict = 'even — capture!';
+      text = `${who} attacks the ${pieceName(m.captured)} on ${sqName(s, m.tr, m.tc)}: rolled ${roll} (even) — capture succeeds!`;
+    } else {
+      verdict = 'odd — failed!';
+      text = `${who} attacks the ${pieceName(m.captured)} on ${sqName(s, m.tr, m.tc)}: rolled ${roll} (odd) — capture fails!`;
+    }
+    announce(s, text, {
       kind: 'dice',
       dice: {
-        sides: 20, roll, bonus: atk.atk, target: def.ac, success: hit,
+        sides: 20, roll, bonus: 0, target: 0, success: even,
         title: `${PIECE_TYPES[m.piece.type].name} attacks ${PIECE_TYPES[m.captured.type].name}`,
         verdict,
       },
     });
-    if (!hit) ctx.cancelled = true;
+    if (roll === 1) {
+      // The defending piece captures the attacker automatically: it moves to
+      // the attacker's square (or for en passant, from the captured pawn's
+      // square) and the attacker is removed. Then the turn passes.
+      const attacker = m.piece;
+      const [dr, dc] = m.capSq || [m.tr, m.tc];
+      const defender = s.board[dr] && s.board[dr][dc] ? s.board[dr][dc] : null;
+      const attackerRoyal = isRoyal(s, attacker);
+      s.board[m.fr][m.fc] = null;
+      s.board[dr][dc] = null;
+      if (m.tr !== dr || m.tc !== dc) s.board[m.tr][m.tc] = null;
+      if (defender) {
+        let moved = { ...defender, moved: true };
+        if (pieceDef(defender).promotesTo && m.fr === lastRow(s, defender.color)) moved = { ...moved, type: 'q' };
+        s.board[m.fr][m.fc] = moved;
+      }
+      if (attackerRoyal) s.royalsLost = { ...(s.royalsLost || { w: null, b: null }), [attacker.color]: attacker.type };
+      ctx.cancelled = true;
+    } else if (!even) {
+      ctx.cancelled = true;
+    }
   },
 });
 
@@ -203,6 +232,39 @@ defineModifier({
   },
 });
 
+defineModifier({
+  id: 'self-capture', icon: 'back_hand',
+  name: 'Self-Capture',
+  description: 'You may capture your own pieces (except kings and royal pieces) as if they were enemy pieces. Capturing your own piece still uses your move.',
+  duration: [8, 14],
+});
+
+defineModifier({
+  id: 'down-with-the-patriarchy', icon: 'female',
+  name: 'Down with the Patriarchy',
+  description: 'While active, each side\'s queen is royal instead of its king: check and checkmate target the queen. The king is an ordinary piece, but when this rule wears off the king is royal again — and if it was captured, that side loses.',
+  duration: [8, 14],
+});
+
+defineModifier({
+  id: 'double-trouble', icon: 'view_column',
+  name: 'Double Trouble',
+  chaos: false,
+  description: 'The board is doubled from left to right and every piece is duplicated on the new half: each side has two independent armies and two royal kings. Losing either king loses the game.',
+  setup(s) {
+    // Duplicate the board left-to-right: columns 0..cols-1 are copied into
+    // cols..2*cols-1 with fresh, independent pieces (new ids).
+    for (let r = 0; r < s.rows; r++) {
+      const extra = s.board[r].map(p => p ? makePiece(p.type, p.color, { moved: p.moved }) : null);
+      s.board[r] = s.board[r].concat(extra);
+      const extraTiles = s.tiles[r].map(t => ({ ...t }));
+      s.tiles[r] = s.tiles[r].concat(extraTiles);
+    }
+    s.cols *= 2;
+    announce(s, 'Double Trouble! The board doubled and every piece was duplicated!');
+  },
+});
+
 // ---------------------------------------------------------------------
 //  EVENTS (one-shot randomizers)
 // ---------------------------------------------------------------------
@@ -301,6 +363,48 @@ defineModifier({
       return;
     }
     return false;
+  },
+});
+
+defineModifier({
+  id: 'grand-shuffle', icon: 'shuffle_on',
+  kind: 'event',
+  name: 'Grand Shuffle',
+  description: 'Every piece on both sides — pawns, kings and all — is scattered to a random square anywhere on the board. Pawns landing on their last rank promote to queens.',
+  trigger(s) {
+    const pieces = [];
+    forEachPiece(s, p => pieces.push(p));
+    if (pieces.length < 2) return false;
+    const squares = [];
+    for (let r = 0; r < s.rows; r++)
+      for (let c = 0; c < s.cols; c++)
+        if (onBoard(s, r, c)) squares.push([r, c]);
+    if (squares.length < pieces.length) return false;
+    // Try for a layout where neither side is in check; if that's too rare
+    // (e.g. 64 pieces on a Double Trouble board), fall back to a layout where
+    // at least the side not to move is safe (the engine's safety rule).
+    let chosen = null, promoted = 0, fallback = null;
+    for (let attempt = 0; attempt < 80 && !chosen; attempt++) {
+      const spots = shuffle(squares.slice()).slice(0, pieces.length);
+      const order = shuffle(pieces.slice());
+      const board = Array.from({ length: s.rows }, () => Array(s.cols).fill(null));
+      let promos = 0;
+      order.forEach((p, i) => {
+        const [r, c] = spots[i];
+        if (pieceDef(p).promotesTo && r === lastRow(s, p.color)) { board[r][c] = { ...p, type: 'q' }; promos++; }
+        else board[r][c] = p;
+      });
+      const cand = { ...s, board };
+      if (inCheck(cand, opp(s.turn))) continue;      // would be rejected as unsafe
+      if (!inCheck(cand, s.turn)) { chosen = board; promoted = promos; }
+      else if (!fallback) fallback = { board, promos };
+    }
+    if (!chosen && fallback) { chosen = fallback.board; promoted = fallback.promos; }
+    if (!chosen) return false;
+    s.board = chosen;
+    s.ep = null;
+    announce(s, 'Grand Shuffle! Every piece on both sides was scattered to a random square' +
+      (promoted ? ` (${promoted} pawn${promoted > 1 ? 's' : ''} promoted to queen${promoted > 1 ? 's' : ''})` : '') + '!');
   },
 });
 

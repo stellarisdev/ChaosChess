@@ -35,7 +35,7 @@ const ONLINE = (function () {
   const MAX_EVENTS = 40;        // log entries per history entry
   const SOUND_NAMES = ['move', 'capture', 'castle', 'check', 'promote', 'illegal', 'gameEnd'];
   const PROMOS = ['q', 'r', 'b', 'n'];
-  const MAX_BOARD = 12;         // engine's largest supported board (rows/cols ≤ 12)
+  const MAX_BOARD = 16;         // engine's largest supported board (rows/cols ≤ 16; Double Trouble uses 16×8)
   const MIN_BOARD = 3;
   // STUN only — discovers our public address for NAT traversal. Not needed on a LAN.
   const DEFAULT_ICE = [
@@ -133,7 +133,7 @@ const ONLINE = (function () {
   function sanitizeState(v) {
     if (!isObj(v)) return null;
     const top = ['rows', 'cols', 'board', 'tiles', 'turn', 'ep', 'half', 'full', 'ply', 'lastMove', 'modifiers',
-      'inventory', 'itemUsed', 'skipTurn', 'chaos', 'hasRoyal', 'log'];
+      'inventory', 'itemUsed', 'skipTurn', 'chaos', 'hasRoyal', 'royalsLost', 'log'];
     for (const k of Object.keys(v)) if (!top.includes(k)) return null;
     for (const k of top) if (!hasOwn(v, k)) return null;
     const { rows, cols } = v;
@@ -195,28 +195,34 @@ const ONLINE = (function () {
     for (const k of Object.keys(v.chaos)) if (k !== 'countdown') return null;
     if (!isObj(v.hasRoyal) || typeof v.hasRoyal.w !== 'boolean' || typeof v.hasRoyal.b !== 'boolean') return null;
     for (const k of Object.keys(v.hasRoyal)) if (!['w', 'b'].includes(k)) return null;
+    if (!isObj(v.royalsLost) || !exactKeys(v.royalsLost, ['w', 'b'])) return null;
+    const royalLostOk = x => x === null || x === 'k' || x === 'q';
+    if (!royalLostOk(v.royalsLost.w) || !royalLostOk(v.royalsLost.b)) return null;
     if (!Array.isArray(v.log) || v.log.length > 30) return null;
     const log = [];
     for (const e of v.log) { const se = sanitizeLogEntry(e); if (!se) return null; log.push(se); }
     return {
       rows, cols, board, tiles, turn: v.turn, ep, half: v.half, full: v.full, ply: v.ply, lastMove,
       modifiers, inventory, itemUsed: v.itemUsed, skipTurn: v.skipTurn,
-      chaos: { countdown: v.chaos.countdown }, hasRoyal: { w: v.hasRoyal.w, b: v.hasRoyal.b }, log,
+      chaos: { countdown: v.chaos.countdown }, hasRoyal: { w: v.hasRoyal.w, b: v.hasRoyal.b },
+      royalsLost: { w: v.royalsLost.w, b: v.royalsLost.b }, log,
     };
   }
 
   // One entry of the move list / captured tray history.
   function sanitizeHistEntry(e) {
-    if (!exactKeys(e, ['move', 'san', 'color', 'capturedType', 'num', 'events'])) return null;
+    if (!exactKeys(e, ['move', 'san', 'color', 'capturedType', 'num', 'events'], ['capturedColor'])) return null;
     if (typeof e.move !== 'boolean') return null;
     if (!isStr(e.san, 24)) return null;
     if (!(e.color === null || isColor(e.color))) return null;
     if (!(e.capturedType === null || pieceTypeOk(e.capturedType))) return null;
+    if (e.capturedColor !== undefined && !(e.capturedColor === null || isColor(e.capturedColor))) return null;
     if (!(e.num === null || isInt(e.num, 0, 1000000))) return null;
     if (!Array.isArray(e.events) || e.events.length > MAX_EVENTS) return null;
     const events = [];
     for (const ev of e.events) { const s = sanitizeLogEntry(ev); if (!s) return null; events.push(s); }
-    return { move: e.move, san: e.san, color: e.color, capturedType: e.capturedType, num: e.num, events };
+    return { move: e.move, san: e.san, color: e.color, capturedType: e.capturedType,
+      capturedColor: e.capturedColor === undefined ? null : e.capturedColor, num: e.num, events };
   }
 
   function sanitizeResult(r) {

@@ -25,6 +25,7 @@
 //    skipTurn: null,                          (color that loses its next turn, from the Skip item)
 //    chaos:  { countdown },                   (chaos director bookkeeping)
 //    hasRoyal: { w, b },
+//    royalsLost: { w: null|'k'|'q', b: null|'k'|'q' }, (set when a royal piece is captured)
 //    log:    [{ text, kind?, dice?, itemRoll?, icon? }]  (events produced by the last action)
 //  }
 //  Piece: { id, type, color, moved, ...anything modifiers want }
@@ -86,6 +87,38 @@ function forEachPiece(s, fn) {
   for (let r = 0; r < s.rows; r++)
     for (let c = 0; c < s.cols; c++)
       if (s.board[r][c]) fn(s.board[r][c], r, c);
+}
+
+// ----- Dynamic royals & self-capture ----------------------------------
+// Normally the king is the only royal piece. "Down with the Patriarchy"
+// makes queens royal instead (when a side has one): check, checkmate and
+// losing-a-royal all apply to the queen while it is active. The king becomes
+// an ordinary piece until the rule wears off.
+const PATRIARCHY_ID = 'down-with-the-patriarchy';
+const SELF_CAPTURE_ID = 'self-capture';
+const hasModifier = (s, id) => !!s && Array.isArray(s.modifiers) && s.modifiers.some(m => m.id === id);
+function colorHasQueen(s, color) {
+  for (let r = 0; r < s.rows; r++)
+    for (let c = 0; c < s.cols; c++) {
+      const p = s.board[r][c];
+      if (p && p.color === color && p.type === 'q') return true;
+    }
+  return false;
+}
+function isRoyal(s, p) {
+  if (!p) return false;
+  const patriarchy = hasModifier(s, PATRIARCHY_ID);
+  if (p.type === 'q' && patriarchy) return true;
+  if (!pieceDef(p).royal) return false;
+  if (p.type === 'k' && patriarchy && colorHasQueen(s, p.color)) return false;
+  return true;
+}
+// With Self-Capture active, a piece may capture a friendly non-royal, non-king
+// piece as if it were an enemy (the captured piece is removed and the mover
+// takes its square).
+function selfCaptureAllowed(s, mover, target) {
+  return hasModifier(s, SELF_CAPTURE_ID) && !!target && target.color === mover.color &&
+    target.type !== 'k' && !isRoyal(s, target);
 }
 
 // ----- Helpers intended for modifiers ---------------------------------
@@ -165,8 +198,9 @@ const Movers = {
         if (!onBoard(s, tr, tc)) continue;
         if (attacks) { if (mode !== 'move') emit(tr, tc); continue; }
         const t = s.board[tr][tc];
-        if (t) { if (t.color !== p.color && mode !== 'move') emit(tr, tc); }
-        else if (mode !== 'capture') emit(tr, tc);
+        if (t) {
+          if (mode !== 'move' && (t.color !== p.color || selfCaptureAllowed(s, p, t))) emit(tr, tc);
+        } else if (mode !== 'capture') emit(tr, tc);
       }
     };
   },
@@ -183,7 +217,10 @@ const Movers = {
           if (!onBoard(s, tr, tc)) break;
           const t = s.board[tr][tc];
           if (attacks) { if (mode !== 'move') emit(tr, tc); if (t) break; continue; }
-          if (t) { if (t.color !== p.color && mode !== 'move') emit(tr, tc); break; }
+          if (t) {
+            if (mode !== 'move' && (t.color !== p.color || selfCaptureAllowed(s, p, t))) emit(tr, tc);
+            break;
+          }
           if (mode !== 'capture') emit(tr, tc);
         }
       }
@@ -237,7 +274,8 @@ function pseudoMoves(s, r, c, attacks = false) {
   const emit = (tr, tc, extra = {}) => {
     const [cr, cc] = extra.capSq || [tr, tc];
     const t = s.board[cr][cc];
-    moves.push({ fr: r, fc: c, tr, tc, piece: p, captured: t && t.color !== p.color ? t : null, ...extra });
+    const canTake = t && (t.color !== p.color || selfCaptureAllowed(s, p, t));
+    moves.push({ fr: r, fc: c, tr, tc, piece: p, captured: canTake ? t : null, ...extra });
   };
   for (const mover of def.movers) mover(s, r, c, p, emit, attacks);
   for (const h of hooks(s, 'modifyMoves')) moves = h({ piece: p, r, c, moves, attacks }) ?? moves;
@@ -259,7 +297,7 @@ function isAttacked(s, r, c, by) {
 function inCheck(s, color) {
   let check = false;
   forEachPiece(s, (p, r, c) => {
-    if (!check && p.color === color && pieceDef(p).royal && isAttacked(s, r, c, opp(color))) check = true;
+    if (!check && p.color === color && isRoyal(s, p) && isAttacked(s, r, c, opp(color))) check = true;
   });
   return check;
 }
@@ -271,6 +309,9 @@ function applyMove(s, m, promoType) {
   const board = s.board.map(row => row.slice());
   const p = m.piece;
   const def = pieceDef(p);
+  const [capR, capC] = m.capSq || [m.tr, m.tc];
+  const capPiece = s.board[capR] && s.board[capR][capC] ? s.board[capR][capC] : null;
+  const capturedRoyal = capPiece && capPiece !== p && isRoyal(s, capPiece);
   board[m.fr][m.fc] = null;
   if (m.capSq) board[m.capSq[0]][m.capSq[1]] = null;
   if (m.castle) {
@@ -295,6 +336,7 @@ function applyMove(s, m, promoType) {
     full: s.full + (s.turn === 'b' ? 1 : 0),
     lastMove: { from: [m.fr, m.fc], to: [m.tr, m.tc] },
   };
+  if (capturedRoyal) next.royalsLost = { ...(s.royalsLost || { w: null, b: null }), [capPiece.color]: capPiece.type };
   // onApply hooks may only change next.board / next.ep (rows are already copies).
   for (const h of hooks(next, 'onApply')) h(m);
   return next;
@@ -366,7 +408,7 @@ function playMove(s, m, promoType, options = {}) {
 // A change is unsafe if it removes a royal piece, or newly leaves the side
 // that is NOT to move in check (the side to move could just take the king).
 function isSafeChange(prev, next) {
-  const royals = st => { const n = { w: 0, b: 0 }; forEachPiece(st, p => { if (pieceDef(p).royal) n[p.color]++; }); return n; };
+  const royals = st => { const n = { w: 0, b: 0 }; forEachPiece(st, p => { if (isRoyal(st, p)) n[p.color]++; }); return n; };
   const a = royals(prev), b = royals(next);
   if (b.w < a.w || b.b < a.b) return false;
   const exposed = st => inCheck(st, opp(st.turn));
@@ -498,10 +540,12 @@ function createState({ layout = STANDARD_LAYOUT, modifiers = [] } = {}) {
     skipTurn: null,
     chaos: { countdown: null },
     hasRoyal: { w: false, b: false },
+    royalsLost: { w: null, b: null },
     log: [],
   };
   forEachPiece(s, p => { if (pieceDef(p).royal) s.hasRoyal[p.color] = true; });
   for (const id of modifiers) s = activateModifier(s, id) || s;
+  forEachPiece(s, p => { if (isRoyal(s, p)) s.hasRoyal[p.color] = true; });
   return s;
 }
 
@@ -510,7 +554,7 @@ function insufficientMaterial(s) {
   let enough = false;
   forEachPiece(s, (p, r, c) => {
     const def = pieceDef(p);
-    if (def.royal) return;
+    if (isRoyal(s, p)) return;
     if (!def.minor) enough = true;
     minors.push({ type: p.type, shade: (r + c) % 2 });
   });
@@ -522,13 +566,26 @@ function insufficientMaterial(s) {
 // Returns null while the game is ongoing, else { winner: 'w'|'b'|null, text }.
 function gameResult(s, legal, { repetitions = 1 } = {}) {
   let result = null;
-  // A side that started with a royal piece and has none left has lost
-  // (can only happen when a modifier bends the rules).
+  // A side that started with a royal piece loses as soon as ANY of its royal
+  // pieces is captured (a king normally; both kings in Double Trouble; the
+  // queen while Down with the Patriarchy is active). A side whose only royal
+  // is missing also loses — e.g. a king captured while it was not royal under
+  // Down with the Patriarchy, once that rule wears off.
   const royalsLeft = { w: 0, b: 0 };
-  forEachPiece(s, p => { if (pieceDef(p).royal) royalsLeft[p.color]++; });
-  const lost = ['w', 'b'].find(c => s.hasRoyal[c] && royalsLeft[c] === 0);
+  forEachPiece(s, p => { if (isRoyal(s, p)) royalsLeft[p.color]++; });
+  let lost = null;
+  for (const c of ['w', 'b']) {
+    if (!s.hasRoyal[c]) continue;
+    if (s.royalsLost && s.royalsLost[c]) { lost = c; break; }
+    if (royalsLeft[c] === 0) { lost = c; break; }
+  }
 
-  if (lost) result = { winner: opp(lost), text: `${colorName(opp(lost))} captured the king!` };
+  if (lost) {
+    const kind = s.royalsLost ? s.royalsLost[lost] : null;
+    result = { winner: opp(lost), text: kind === 'q'
+      ? `${colorName(opp(lost))} captured the queen!`
+      : `${colorName(opp(lost))} captured the king!` };
+  }
   else if (!legal.length)
     result = inCheck(s, s.turn)
       ? { winner: opp(s.turn), text: `Checkmate! ${colorName(opp(s.turn))} wins` }

@@ -52,7 +52,7 @@ const Bot = (function () {
   // when the bot's box is full and a new item arrives.
   const ITEM_WORTH = {
     skip: 100, restoration: 50, reinforcements: 42, swap: 36, earthquake: 32,
-    sinkhole: 30, mirror: 26, shuffle: 22, expansion: 20, squeeze: 16,
+    sinkhole: 30, mirror: 26, 'grand-shuffle': 24, shuffle: 22, expansion: 20, squeeze: 16,
   };
   const itemWorth = id => ITEM_WORTH[id] != null ? ITEM_WORTH[id] : 20;
 
@@ -87,7 +87,12 @@ const Bot = (function () {
 
   function mvvLva(m) {
     let sc = 0;
-    if (m.captured) sc += 1000 + (VALUE[m.captured.type] || 0) - (VALUE[m.piece.type] || 0) / 10;
+    if (m.captured) {
+      // Capturing your own piece (Self-Capture) loses material, so order it
+      // last instead of treating it like a winning capture.
+      if (m.captured.color === m.piece.color) sc -= 2000 + (VALUE[m.captured.type] || 0);
+      else sc += 1000 + (VALUE[m.captured.type] || 0) - (VALUE[m.piece.type] || 0) / 10;
+    }
     if (m.ep) sc += 1000;
     if (m.promo) sc += 800;
     if (m.castle) sc += 60;

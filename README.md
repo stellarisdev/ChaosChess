@@ -10,10 +10,10 @@ The app opens on a start screen with three modes; the **Menu** button returns th
 
 - **Single-player (vs Bot)** — pick Easy / Medium / Hard and whether you play White or Black. The bot is a
   hybrid: on plain 8×8 positions with no active modifiers, **Stockfish (WebAssembly)** picks the move; in every
-  other position (chaos rules in effect, resized board, missing or portal squares, …) the **built-in
+  other position (chaos rules in effect, resized or doubled board, missing or portal squares, …) the **built-in
   alpha-beta engine** takes over. The built-in engine searches with the real rules engine, so it understands
-  Leapfrog, Forced Capture, Portals, Crumbling Board and the rest, decides when to use items, and chooses what
-  to swap when its Item Box is full. In single-player, **Undo** takes back the bot's reply together with your
+  Leapfrog, Forced Capture, Portals, Crumbling Board, Self-Capture, Down with the Patriarchy, Double Trouble and
+  the rest, decides when to use items, and chooses what to swap when its Item Box is full. In single-player, **Undo** takes back the bot's reply together with your
   move so it is your turn again.
 - **Local Multiplayer** — hot-seat pass-and-play on one device (the classic Chaos Chess).
 - **Online Multiplayer (Host / Join)** — a direct, encrypted peer-to-peer match through WebRTC. No accounts,
@@ -29,6 +29,30 @@ The app opens on a start screen with three modes; the **Menu** button returns th
   added, removed, or triggered by hand during a game: the **Modifiers** tab is a read-only reference (with an
   *Active* badge on what is currently in effect), and the **Chaos** tab shows a locked summary plus informational
   chips for the effects in effect.
+- **Permanent modifiers.** Every new match has a chance (Settings → Permanent modifiers → *Chance per match*,
+  30% by default) to roll one **permanent modifier** before play begins. A flashy single-reel roulette spins and
+  reveals it; it then stays active for the whole game (it never expires). Which rules are eligible is chosen in
+  Settings → *Permanent modifier pool*: by default only **Double Trouble** is ticked, and the regular mid-game
+  rules (Dice Combat, Forced Capture, Leapfrog, Crumbling Board, Shapeshifters, Portals, Self-Capture, Down with the
+  Patriarchy) can be ticked in to join the pool. Online games use the host's roll — both players see the same
+  roulette and the guest receives the permanent modifier in the synced state.
+- **Double Trouble** (permanent-only): the board is doubled from left to right to **16×8** and every piece is
+  duplicated on the new half with fresh, independent pieces. Each side has two full armies and **two royal
+  kings** — losing either king loses the game (and both must be kept out of check). Castling works separately for
+  each king, and the wide board gets extra width on screen.
+- **Self-Capture** (rule): you may capture your own pieces (except kings and royal pieces) as if they were enemy
+  pieces — including pawns capturing diagonally. Capturing your own piece uses your move, and captured pieces
+  show in the tray with their real colour.
+- **Dice Combat** (rule, updated): captures are decided by a d20 — **even rolls capture, odd rolls fail** (the
+  turn passes). Rolling a **1** backfires: the defending piece captures the attacker automatically, moving onto
+  the attacker's square.
+- **Down with the Patriarchy** (rule): while active, each side's **queen is royal instead of its king** — check,
+  checkmate and losing-a-royal all apply to the queen. The king is an ordinary piece (it can be attacked, left in
+  check, or captured), but as soon as the rule wears off the king is royal again: if it was captured, or it is
+  now in an unavoidable check, that side loses.
+- **Grand Shuffle** (item + board event): every piece on both sides — pawns, kings and all — is scattered to a
+  random square **anywhere on the board** (not just occupied squares); pawns that land on their last rank promote
+  to queens. The original **Shuffle** event/item (mixing each side's non-king, non-pawn pieces) still exists.
 - **Items** are rolled on the Item Roulette and used from your inventory on your turn (one per turn). Event items
   that hand out a benefit are personal: the **Reinforcements item** adds a random new piece to the user's own half
   only — if White uses it, White gets the piece. The Reinforcements **board event** is unchanged and still
@@ -84,7 +108,8 @@ The gear button in the app bar (or on the start screen) opens **Settings**; ever
 
 **Play & input**
 
-- **Highlights** — tint the last move and a king in check (selection highlights are unchanged).
+- **Highlights** — tint the last move and a royal piece in check (the king, or the queen under *Down with the
+  Patriarchy*; selection highlights are unchanged).
 - **Captured pieces** — show or hide the captured-piece trays and material count under the player names.
 - **Auto-queen promotion** — promote pawns to a queen automatically, skipping the promotion picker.
 - **Click-to-move only** — disable drag-and-drop; move by clicking the piece and then its destination.
@@ -100,6 +125,14 @@ The gear button in the app bar (or on the start screen) opens **Settings**; ever
 - **Modifier-coloured arrows** — when on, hold **Shift** for green, **Ctrl** for red or **Alt** for blue while
   drawing an arrow or square mark (drawing the same arrow with a different modifier recolours it). Plain drags
   are always yellow; with the option off all arrows are yellow.
+
+**Permanent modifiers**
+
+- **Chance per match** — a 0–100% slider (30% default; 0% turns permanent modifiers off) for the chance that a
+  permanent modifier is rolled at the start of a new match.
+- **Permanent modifier pool** — one switch per rule modifier. Only ticked modifiers are eligible for the
+  match-start roulette; the default pool is just **Double Trouble**. The choices are saved with the other
+  settings.
 
 ## Online multiplayer
 

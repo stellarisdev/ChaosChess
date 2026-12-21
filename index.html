@@ -415,6 +415,26 @@
           <label class="m3-switch"><input type="checkbox" id="setColorArrows"><span class="track"></span><span class="thumb"></span></label>
         </div>
       </section>
+
+      <section class="settings-card">
+        <div class="settings-title"><span class="ms">auto_awesome</span>Permanent modifiers</div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Chance per match</div>
+            <div class="setting-desc">Chance that a permanent modifier is rolled at the start of each new match. 0% turns it off.</div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="setPermChance" min="0" max="100" step="5" aria-label="Permanent modifier chance">
+            <span class="slider-val" id="setPermChanceVal">30%</span>
+          </div>
+        </div>
+        <div class="setting-block">
+          <div class="setting-name">Permanent modifier pool</div>
+          <div class="setting-desc">Pick which modifiers can be chosen to last the whole game. Only ticked modifiers are eligible;
+            at match start the roulette picks one from this pool.</div>
+          <div class="perm-pool" id="permPoolList"></div>
+        </div>
+      </section>
     </div>
   </div>
 </div>
