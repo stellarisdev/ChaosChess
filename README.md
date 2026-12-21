@@ -42,19 +42,23 @@ The app opens on a start screen with three modes; the **Menu** button returns th
   **always spins** (there is no chance slider). It can land on **None** — tagged *“You got lucky.”* — which means
   no permanent modifier; None is exclusive to the roulette and never appears as a regular modifier or pool option.
   The odds of landing on None depend on the chaos pace: **Calm 80%**, **Normal 50%**, **Wild 15%**; otherwise a
-  modifier is picked evenly from the pool. A chosen modifier stays active for the whole game (it never expires)
-  and is shown as a full-width golden **PERMANENT MODIFIER** banner fixed to the bottom of the UI for the rest of
-  the game — it only appears after the roulette has finished revealing the result (and stays hidden while the
+  modifier is picked evenly from the pool. The starting board is always normal until the roulette lands; the
+  chosen modifier is then applied and stays active for the whole game (it never expires). It is shown as a
+  full-width golden **PERMANENT MODIFIER** banner fixed to the bottom of the UI for the rest of the game — it only appears after the roulette has finished revealing the result (and stays hidden while the
   start screen or Settings is open), and it also appears in the Chaos tab.
   Which rules are eligible is chosen in Settings → *Permanent modifier pool*: by default only **Double Trouble**
   is ticked; the regular mid-game rules (Dice Combat, Forced Capture, Leapfrog, Crumbling Board, Shapeshifters,
   Portals, Self-Capture, Down with the Patriarchy, Double Move, No Guardrails) can be ticked in. Online games use
   the host's roll — both players see the same roulette (including None) and the guest receives the result in the
   synced state.
-- **Double Trouble** (permanent-only): the board is doubled from left to right to **16×8** and every piece is
-  duplicated on the new half with fresh, independent pieces. Each side has two full armies and **two royal
-  kings** — losing either king loses the game (and both must be kept out of check). Castling works separately for
-  each king, and the wide board gets extra width on screen.
+- **Double Trouble** (permanent-only): the match starts on a normal 8×8 board; nothing changes while the
+  permanent roulette is spinning. **When the roulette actually selects Double Trouble**, the board and pieces
+  animate outward into the doubled **16×8** board — the background expands while the left-half squares glide and
+  scale into place and the duplicated right-half pieces fly out from their left-half counterparts. Every piece is
+  duplicated with fresh, independent pieces, so each side has two full armies and **two royal kings** — losing
+  either king loses the game (and both must be kept out of check). Castling works separately for each king, and
+  the wide board gets extra width on screen. Online guests see the same normal board until the host's roulette
+  lands, then receive the 16×8 state and play the same expansion animation.
 - **Self-Capture** (rule): you may capture your own pieces (except kings and royal pieces) as if they were enemy
   pieces — including pawns capturing diagonally. Capturing your own piece uses your move, and captured pieces
   show in the tray with their real colour.

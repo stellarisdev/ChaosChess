@@ -1500,3 +1500,6 @@ html[data-perm-banner="on"] #toasts { padding-bottom: calc(24px + 42px); }
   .perm-banner-desc { display: none; }
   .perm-banner { padding: 0 10px; }
 }
+
+/* ---------- Double Trouble board expansion animation ---------- */
+.board-expanding { pointer-events: none; }

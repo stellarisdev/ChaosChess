@@ -633,6 +633,100 @@ function permanentModifierInState(st) {
   const inst = st.modifiers.find(m => m.expiresAt == null && MODIFIERS[m.id] && MODIFIERS[m.id].kind === 'rule');
   return inst ? inst.id : null;
 }
+const hasDoubleTrouble = st => !!(st && Array.isArray(st.modifiers) && st.modifiers.some(m => m.id === 'double-trouble'));
+
+// Applies the permanent modifier the roulette just selected. The match starts
+// on a normal board; Double Trouble (and any other permanent rule) only takes
+// effect when the roulette actually lands on it.
+function applyPermanentSelection(id) {
+  if (!id) return;                       // None
+  const def = MODIFIERS[id];
+  if (!def || def.kind !== 'rule' || !game || !game.state) return;
+  if (game.state.modifiers.some(m => m.id === id)) return;
+  const dt = id === 'double-trouble';
+  const oldRect = dt ? boardEl.getBoundingClientRect() : null;
+  const next = activateModifier(game.state, id, { duration: null });
+  if (!next) return;
+  game.state = next;
+  game.legal = legalMoves(next);
+  game.keys = [positionKey(next, game.legal)];
+  computeResult();
+  render();
+  if (dt) animateBoardExpansion(oldRect);
+  if (mode === 'online' && net && net.role === 'host') netSendStateOnly();
+}
+
+// FLIP-style expansion when Double Trouble turns the 8×8 board into 16×8:
+// the board background grows from the old rect to the new one while every
+// square/piece glides & scales into its new spot and the duplicated right-half
+// pieces fly outward from their left-half counterparts.
+function animateBoardExpansion(oldRect) {
+  if (!oldRect || oldRect.width < 20 || typeof boardEl.animate !== 'function') return;
+  const newRect = boardEl.getBoundingClientRect();
+  if (newRect.width < 20) return;
+  const rows = game.state.rows, cols = game.state.cols;
+  const oldCols = cols / 2;
+  const oldW = oldRect.width / oldCols, oldH = oldRect.height / rows;
+  const newW = newRect.width / cols, newH = newRect.height / rows;
+  const cs = getComputedStyle(boardEl);
+  const light = cs.getPropertyValue('--sq-light').trim() || '#e9ead0';
+  const dark = cs.getPropertyValue('--sq-dark').trim() || '#7a9c5b';
+  const reduce = document.documentElement.dataset.reduceMotion === 'on';
+  const dur = reduce ? 1 : 950;
+
+  const overlay = el('div', 'board-expand-bg');
+  overlay.style.cssText = `position:fixed;left:${oldRect.left}px;top:${oldRect.top}px;width:${oldRect.width}px;height:${oldRect.height}px;` +
+    `z-index:1;border-radius:${cs.borderRadius};box-shadow:${cs.boxShadow};overflow:hidden;pointer-events:none;` +
+    `background-image:conic-gradient(${light} 0 25%, ${dark} 0 50%, ${light} 0 75%, ${dark} 0 100%);` +
+    `background-size:${oldW * 2}px ${oldW * 2}px;`;
+  boardEl.parentElement.insertBefore(overlay, boardEl);
+  boardEl.classList.add('board-expanding');
+  const prev = { background: boardEl.style.background, boxShadow: boardEl.style.boxShadow, overflow: boardEl.style.overflow, zIndex: boardEl.style.zIndex };
+  boardEl.style.background = 'transparent';
+  boardEl.style.boxShadow = 'none';
+  boardEl.style.overflow = 'visible';
+  boardEl.style.zIndex = '2';
+
+  const anims = [];
+  for (const sq of boardEl.querySelectorAll('.sq')) {
+    const r = +sq.dataset.r, c = +sq.dataset.c;
+    if (!Number.isFinite(r) || !Number.isFinite(c)) continue;
+    const dr = flipped ? rows - 1 - r : r;
+    const finalDc = flipped ? cols - 1 - c : c;
+    const srcC = c % oldCols;
+    const oldDc = flipped ? oldCols - 1 - srcC : srcC;
+    const oldLeft = oldRect.left + oldDc * oldW, oldTop = oldRect.top + dr * oldH;
+    const finLeft = newRect.left + finalDc * newW, finTop = newRect.top + dr * newH;
+    const dx = oldLeft - finLeft, dy = oldTop - finTop;
+    const sx = oldW / newW, sy = oldH / newH;
+    const from = `translate(${dx.toFixed(2)}px, ${dy.toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})`;
+    sq.style.transformOrigin = 'top left';
+    const delay = (reduce || c < oldCols) ? 0 : (c - oldCols) * 18;
+    const a = sq.animate([{ transform: from }, { transform: 'translate(0px, 0px) scale(1, 1)' }],
+      { duration: dur, delay, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' });
+    anims.push({ a, sq });
+  }
+  const bgAnim = overlay.animate([
+    { left: oldRect.left + 'px', top: oldRect.top + 'px', width: oldRect.width + 'px', height: oldRect.height + 'px', backgroundSize: `${oldW * 2}px ${oldW * 2}px` },
+    { left: newRect.left + 'px', top: newRect.top + 'px', width: newRect.width + 'px', height: newRect.height + 'px', backgroundSize: `${newW * 2}px ${newW * 2}px` },
+  ], { duration: dur, easing: 'cubic-bezier(.2, .8, .2, 1)', fill: 'both' });
+
+  let cleaned = false;
+  const cleanup = () => {
+    if (cleaned) return;
+    cleaned = true;
+    for (const { a, sq } of anims) { try { a.cancel(); } catch (e) {} sq.style.transformOrigin = ''; sq.style.transform = ''; }
+    try { bgAnim.cancel(); } catch (e) {}
+    overlay.remove();
+    boardEl.classList.remove('board-expanding');
+    boardEl.style.background = prev.background;
+    boardEl.style.boxShadow = prev.boxShadow;
+    boardEl.style.overflow = prev.overflow;
+    boardEl.style.zIndex = prev.zIndex;
+  };
+  try { bgAnim.finished.then(cleanup).catch(cleanup); } catch (e) { cleanup(); }
+  setTimeout(cleanup, dur + 1200);
+}
 // Chaos mode for the current match (online guests follow the host's setting).
 function chaosOnForMatch() {
   if (mode === 'online' && net && net.role === 'guest' && guestChaosOn !== null) return guestChaosOn;
@@ -645,7 +739,11 @@ function playPermanentReveal(id) {
   if (!def) { busy = false; permRevealActive = false; render(); return; }
   const token = ++permRevealEpoch;
   permRevealActive = true;
-  const rev = showPermanentRoulette(id);
+  const isGuest = mode === 'online' && net && net.role === 'guest';
+  const rev = showPermanentRoulette(id, selectedId => {
+    if (token !== permRevealEpoch) return;
+    if (!isGuest) applyPermanentSelection(selectedId);
+  });
   permReveal = rev;
   rev.promise.then(() => {
     if (token !== permRevealEpoch) return;
@@ -669,23 +767,25 @@ function newGame({ reveal = true, permanent = true } = {}) {
   if (mode === 'bot') botEpoch++;
   resetReview(); marks.clear(); guestStates = [];
   const roll = permanent ? rollPermanentModifier() : { roll: false, id: null };
-  const wanted = roll.roll ? roll.id : null;
-  const st = createState(wanted ? { modifiers: [wanted] } : undefined);
-  const appliedPerm = wanted && permanentModifierInState(st) === wanted ? wanted : null;
-  matchPermanentRoll = roll.roll ? (appliedPerm || 'none') : undefined;
+  const wanted = roll.roll && roll.id && MODIFIERS[roll.id] && MODIFIERS[roll.id].kind === 'rule' ? roll.id : null;
+  const showReveal = roll.roll && reveal;
+  matchPermanentRoll = roll.roll ? (wanted || 'none') : undefined;
+  // Start from a normal board: the permanent modifier is applied only when
+  // the roulette actually lands on it (unless there is no roulette to show).
+  let st = createState();
+  if (wanted && !showReveal) { const next = activateModifier(st, wanted, { duration: null }); if (next) st = next; }
   const legal = legalMoves(st);
   game = { state: st, legal, history: [], keys: [positionKey(st, legal)], result: null };
   selected = null; pendingPromo = null;
   computeResult();
   if (mode === 'local' && settings.autoFlipLocal) flipped = false;
-  const showReveal = roll.roll && reveal;
   ui.tab = 'moves';          // always open on the Moves tab for a new game
   permRevealActive = showReveal;
   if (showReveal) busy = true;
   render();
   // Host: share the fresh game with the guest. (Bot scheduling happens in render.)
   if (mode === 'online' && net && net.role === 'host') netSendFullSync();
-  if (showReveal) playPermanentReveal(appliedPerm || null);
+  if (showReveal) playPermanentReveal(wanted || null);
 }
 
 // Which colour the local human controls (null = both, local hot-seat).
@@ -1586,7 +1686,7 @@ function showDice(d) {
 
 // Flashy single-reel roulette for the permanent modifier rolled at match start.
 // `resultId` is a rule modifier id, or null for the special "None" face.
-function showPermanentRoulette(resultId) {
+function showPermanentRoulette(resultId, onSelect) {
   const def = permanentModifierDef(resultId) || PERM_NONE;
   let resolveFn;
   const promise = new Promise(r => { resolveFn = r; });
@@ -1649,6 +1749,7 @@ function showPermanentRoulette(resultId) {
     name.textContent = def.name;
     desc.textContent = def.description;
     playSfx('decide');
+    if (typeof onSelect === 'function') { try { onSelect(resultId || null); } catch (e) {} }
     autoClose = setTimeout(finish, ITEM_DECIDE_MS + 1100);
   };
   const frame = () => {
@@ -2522,6 +2623,9 @@ function guestApplySync(n, sync) {
   }
   if (mode !== 'online' || menuOpen) return;
   const added = sync.entries.length;
+  const hadDT = hasDoubleTrouble(game.state);
+  const nowDT = hasDoubleTrouble(sync.state);
+  const expandFrom = (!hadDT && nowDT) ? boardEl.getBoundingClientRect() : null;
   for (const e of sync.entries) game.history.push(histEntryFromSync(e));
   for (let i = 0; i < added; i++) guestStates.push(sync.state);   // local snapshots for move review
   if (added > 0) { reviewIndex = null; arrowDrag = null; }       // a new move returns to live
@@ -2529,7 +2633,8 @@ function guestApplySync(n, sync) {
   game.legal = legal;
   game.keys = [positionKey(sync.state, legal)];
   game.result = sync.result;
-  selected = null; pendingPromo = null; busy = false;
+  selected = null; pendingPromo = null;
+  busy = permRevealActive ? true : false;   // keep the board locked while the permanent roulette is still up
   let tailEvents = null;
   if (added === 0 && Array.isArray(sync.tailEvents) && game.history.length) {
     // Post-roulette update: the move is already on the board; replace the
@@ -2544,6 +2649,7 @@ function guestApplySync(n, sync) {
   for (const e of sync.entries) for (const ev of e.events || []) newEvents.push(ev);
   showToasts(newEvents.filter(e => !e.dice && !e.itemRoll));
   if (tailEvents) showToasts(tailEvents.filter(e => e.kind === 'item' && !e.dice));
+  if (expandFrom) animateBoardExpansion(expandFrom);
   if (game.result) showResults();
 }
 
