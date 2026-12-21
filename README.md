@@ -33,14 +33,19 @@ The app opens on a start screen with three modes; the **Menu** button returns th
   **Modifiers** tab is a read-only reference (with an *Active* badge on what is currently in effect), and the
   **Chaos** tab shows a locked summary plus informational chips for the effects in effect.
 - **Item Roulette timing:** when it fires, the move that triggered it is applied and shown on the board and move
-  list first; a short **Item Roulette!** intro popup (spinning icon, title, animation) then transitions into the
-  familiar two-reel roulette. Both players' rolled items are added to their boxes after the reels stop.
+  list first; a compact **Item Roulette!** intro popup (spinning icon, title, animation, no empty space) then
+  transitions into the familiar two-reel roulette. Both players' rolled items are added to their boxes after the
+  reels stop.
+- **New games always open on the Moves tab**, so the permanent modifier and other chaos details can't be seen
+  early on another tab while the match-start roulette is still playing.
 - **Permanent modifiers.** At the start of every match while Chaos mode is on, the permanent-modifier roulette
   **always spins** (there is no chance slider). It can land on **None** — tagged *“You got lucky.”* — which means
   no permanent modifier; None is exclusive to the roulette and never appears as a regular modifier or pool option.
   The odds of landing on None depend on the chaos pace: **Calm 80%**, **Normal 50%**, **Wild 15%**; otherwise a
-  modifier is picked evenly from the pool. A chosen modifier stays active for the whole game (it never expires),
-  is shown as a golden **PERMANENT** splash in the app bar for the entire game, and also appears in the Chaos tab.
+  modifier is picked evenly from the pool. A chosen modifier stays active for the whole game (it never expires)
+  and is shown as a full-width golden **PERMANENT MODIFIER** banner fixed to the bottom of the UI for the rest of
+  the game — it only appears after the roulette has finished revealing the result (and stays hidden while the
+  start screen or Settings is open), and it also appears in the Chaos tab.
   Which rules are eligible is chosen in Settings → *Permanent modifier pool*: by default only **Double Trouble**
   is ticked; the regular mid-game rules (Dice Combat, Forced Capture, Leapfrog, Crumbling Board, Shapeshifters,
   Portals, Self-Capture, Down with the Patriarchy, Double Move, No Guardrails) can be ticked in. Online games use

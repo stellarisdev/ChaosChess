@@ -167,7 +167,6 @@
 <header class="app-bar">
   <div class="brand-icon"><span class="ms fill">crown</span></div>
   <h1>Chaos Chess<small>chess, but anything can happen</small></h1>
-  <div class="perm-splash" id="permSplash" hidden></div>
   <div class="mode-pill" id="modePill" hidden></div>
   <button type="button" class="icon-btn app-settings-btn" id="settingsBtn" title="Settings" aria-label="Settings"><span class="ms">settings</span></button>
 </header>
@@ -430,6 +429,9 @@
     </div>
   </div>
 </div>
+
+<!-- Permanent modifier banner: fixed to the bottom of the UI, shown only after the roulette has rolled it -->
+<div class="perm-banner" id="permSplash" hidden></div>
 
 <!-- Plain scripts (not ES modules) so the page works straight from file:// -->
 <script src="js/engine.js"></script>

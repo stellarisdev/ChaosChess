@@ -332,7 +332,7 @@ function initTitlebar() {
   de.dataset.platform = api.platform || 'linux';
   // The in-app header's mode pill and settings button move into the title bar.
   const tools = $('titlebarTools');
-  if (tools) tools.append($('permSplash'), $('modePill'), $('settingsBtn'));
+  if (tools) tools.append($('modePill'), $('settingsBtn'));
   const controls = $('titlebarControls');
   if (controls && api.platform === 'darwin') {
     // macOS keeps its native traffic lights (titleBarStyle: hiddenInset).
@@ -358,6 +358,7 @@ function initTitlebar() {
 function openSettings() {
   settingsOpen = true;
   syncTitlebar();
+  renderPermSplash();
   renderSettings();
   $('settingsScreen').hidden = false;
 }
@@ -365,6 +366,7 @@ function closeSettings() {
   settingsOpen = false;
   $('settingsScreen').hidden = true;
   syncTitlebar();
+  renderPermSplash();
 }
 
 function renderSettings() {
@@ -604,8 +606,10 @@ const ITEM_DECIDE_OVERLAP_MS = 100;
 const PERM_NONE = { id: 'none', name: 'None', icon: 'celebration', description: 'You got lucky.' };
 const PERM_NONE_CHANCE = { calm: 0.8, normal: 0.5, wild: 0.15 };
 let permReveal = null, permRevealEpoch = 0;
+let permRevealActive = false;   // true while the permanent roulette is playing (hides the banner)
 function cancelPermanentReveal() {
   permRevealEpoch++;
+  permRevealActive = false;
   if (permReveal) { const r = permReveal; permReveal = null; r.cancel(); }
 }
 function permanentPoolIds() {
@@ -638,13 +642,15 @@ function chaosOnForMatch() {
 // then releases the busy state and shows a toast. Caller set busy = true.
 function playPermanentReveal(id) {
   const def = permanentModifierDef(id);
-  if (!def) { busy = false; return; }
+  if (!def) { busy = false; permRevealActive = false; render(); return; }
   const token = ++permRevealEpoch;
+  permRevealActive = true;
   const rev = showPermanentRoulette(id);
   permReveal = rev;
   rev.promise.then(() => {
     if (token !== permRevealEpoch) return;
     permReveal = null;
+    permRevealActive = false;
     busy = false;
     const toast = { text: id ? `Permanent modifier: ${def.name} — ${def.description}` : 'No permanent modifier — You got lucky.', kind: 'chaos', icon: def.icon || 'auto_awesome' };
     if (id) toast.modifier = id;
@@ -673,6 +679,8 @@ function newGame({ reveal = true, permanent = true } = {}) {
   computeResult();
   if (mode === 'local' && settings.autoFlipLocal) flipped = false;
   const showReveal = roll.roll && reveal;
+  ui.tab = 'moves';          // always open on the Moves tab for a new game
+  permRevealActive = showReveal;
   if (showReveal) busy = true;
   render();
   // Host: share the fresh game with the guest. (Bot scheduling happens in render.)
@@ -1126,7 +1134,9 @@ function render() {
   scheduleBot();
 }
 
-// Persistent "splash" for the permanent modifier (if any) during the game.
+// Persistent bottom banner for the permanent modifier. It stays hidden while
+// the match-start roulette is still spinning/revealing (so the player can't
+// see the modifier early) and while the start screen / settings are open.
 function renderPermSplash() {
   const box = $('permSplash');
   if (!box) return;
@@ -1134,12 +1144,17 @@ function renderPermSplash() {
   const inst = s && Array.isArray(s.modifiers)
     ? s.modifiers.find(m => m.expiresAt == null && MODIFIERS[m.id] && MODIFIERS[m.id].kind === 'rule')
     : null;
-  if (!inst) { box.hidden = true; box.innerHTML = ''; box.removeAttribute('title'); return; }
+  const visible = !!inst && !permRevealActive && !menuOpen && !settingsOpen;
+  document.documentElement.dataset.permBanner = visible ? 'on' : 'off';
+  if (!visible) { box.hidden = true; box.innerHTML = ''; box.removeAttribute('title'); return; }
   const def = MODIFIERS[inst.id];
   box.hidden = false;
   box.title = def.description;
   box.innerHTML = '';
-  box.append(icon(def.icon || 'auto_awesome', 'fill'), el('span', 'perm-splash-label', 'Permanent'), el('span', 'perm-splash-name', def.name));
+  box.append(icon(def.icon || 'auto_awesome', 'fill'),
+    el('span', 'perm-banner-label', 'Permanent modifier'),
+    el('span', 'perm-banner-name', def.name),
+    el('span', 'perm-banner-desc', def.description));
 }
 
 function renderPromo(m) {
@@ -2493,6 +2508,8 @@ function guestApplySync(n, sync) {
     const permRevealId = hasPermField ? (permField === 'none' ? null : permField) : permanentModifierInState(sync.state);
     const doReveal = hasPermField || permRevealId != null;
     busy = doReveal;
+    ui.tab = 'moves';          // new game: always start on the Moves tab
+    permRevealActive = doReveal;
     render();
     if (entering) {
       showToasts([{ text: n.safetyCode

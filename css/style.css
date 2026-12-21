@@ -1427,14 +1427,16 @@ html[data-wide-board="on"] .app { width: min(1400px, 100%); }
 /* ---------- Item Roulette intro → reels transition ---------- */
 .item-roulette-dialog { position: relative; width: min(92vw, 400px); transition: width .36s cubic-bezier(.2, 0, 0, 1); }
 .item-roulette-dialog.intro { width: min(86vw, 286px); padding: 26px 20px 24px; }
+/* While the intro is showing, the reels are not laid out at all — no blank space below the intro. */
+.item-roulette-dialog.intro .roulette-content { display: none; }
 .roulette-intro {
   display: flex; flex-direction: column; align-items: center; gap: 10px;
   text-align: center;
-  transition: opacity .24s ease, transform .28s ease;
 }
 .item-roulette-dialog.reels .roulette-intro {
   position: absolute; inset: 0; display: flex; justify-content: center;
   opacity: 0; transform: scale(.78) translateY(-6px); pointer-events: none;
+  animation: roulette-intro-out .2s ease both;
 }
 .roulette-intro-icon {
   width: 66px; height: 66px; border-radius: 50%;
@@ -1445,48 +1447,56 @@ html[data-wide-board="on"] .app { width: min(1400px, 100%); }
 .roulette-intro-icon .ms { font-size: 38px; animation: roulette-intro-pop 1.05s cubic-bezier(.2, .8, .2, 1) both; }
 .roulette-intro-title { font: var(--type-title-lg); font-weight: 500; }
 .roulette-intro-sub { font: var(--type-body-sm); color: var(--on-surface-variant); }
-.roulette-content {
-  opacity: 0; transform: scale(.94) translateY(6px);
-  transition: opacity .24s ease .1s, transform .3s cubic-bezier(.2, 0, 0, 1) .1s;
+.item-roulette-dialog.reels .roulette-content {
+  animation: roulette-content-in .32s cubic-bezier(.2, 0, 0, 1) both;
 }
-.item-roulette-dialog.reels .roulette-content { opacity: 1; transform: none; }
 @keyframes roulette-intro-pop {
   0% { transform: scale(.3) rotate(-160deg); opacity: 0; }
   55% { transform: scale(1.14) rotate(12deg); opacity: 1; }
   78% { transform: scale(.95) rotate(-6deg); }
   100% { transform: scale(1) rotate(0); }
 }
+@keyframes roulette-intro-out {
+  from { opacity: 1; transform: none; }
+  to { opacity: 0; transform: scale(.78) translateY(-6px); }
+}
+@keyframes roulette-content-in {
+  from { opacity: 0; transform: scale(.94) translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
 
-/* ---------- Permanent modifier splash (whole game) ---------- */
-/* Lives in the app bar / title bar (moved there by initTitlebar in Electron),
-   so it stays visible for the whole game without covering the board. */
-.perm-splash {
-  display: flex; align-items: center; gap: 6px; flex: none;
-  height: 32px; max-width: 260px;
-  padding: 0 12px 0 9px;
-  border-radius: var(--shape-full);
-  background: rgba(16, 20, 15, .92);
+/* ---------- Permanent modifier banner (fixed to the bottom of the UI) ---------- */
+html[data-perm-banner="on"] body { padding-bottom: calc(24px + 42px); }
+.perm-banner {
+  position: fixed; left: 0; right: 0; bottom: 0; z-index: 95;
+  height: 42px;
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 0 16px;
+  background: linear-gradient(90deg, rgba(16, 20, 15, .97), rgba(36, 28, 8, .97) 50%, rgba(16, 20, 15, .97));
   color: #f3f1e6;
-  border: 1px solid rgba(245, 179, 1, .72);
-  box-shadow: 0 0 12px rgba(245, 179, 1, .18);
-  font: var(--type-label);
-  white-space: nowrap;
+  border-top: 1px solid rgba(245, 179, 1, .78);
+  box-shadow: 0 -6px 20px rgba(0, 0, 0, .35), 0 -2px 22px rgba(245, 179, 1, .22);
+  font: var(--type-label-lg);
+  white-space: nowrap; overflow: hidden;
+  pointer-events: none;
 }
-.perm-splash[hidden] { display: none; }
-.perm-splash .ms { color: var(--arrow-color, #f5b301); font-size: 17px; flex: none; }
-.perm-splash-label {
-  text-transform: uppercase; letter-spacing: .07em;
-  font-size: 10px; font-weight: 700; color: var(--arrow-color, #f5b301);
+.perm-banner[hidden] { display: none; }
+.perm-banner .ms { color: var(--arrow-color, #f5b301); font-size: 20px; flex: none; }
+.perm-banner-label {
+  text-transform: uppercase; letter-spacing: .09em;
+  font-size: 11px; font-weight: 700; color: var(--arrow-color, #f5b301);
 }
-.perm-splash-name { font: var(--type-label-lg); font-weight: 500; overflow: hidden; text-overflow: ellipsis; }
-.titlebar-tools .perm-splash { height: 28px; padding: 0 10px 0 8px; max-width: 210px; }
-.titlebar-tools .perm-splash-name { font: var(--type-label); font-weight: 600; }
-@media (max-width: 900px) {
-  .perm-splash-label { display: none; }
-  .perm-splash { max-width: 170px; padding: 0 10px 0 8px; }
-  .titlebar-tools .perm-splash { max-width: 150px; }
+.perm-banner-name { font: var(--type-title); font-weight: 500; flex: none; }
+.perm-banner-desc {
+  font: var(--type-body-sm); color: rgba(243, 241, 230, .74);
+  overflow: hidden; text-overflow: ellipsis; margin-left: 6px; min-width: 0;
 }
-@media (max-width: 560px) {
-  .perm-splash { max-width: 120px; }
-  .perm-splash-name { max-width: 92px; }
+html[data-perm-banner="on"] #toasts { padding-bottom: calc(24px + 42px); }
+@media (max-width: 1100px) {
+  html[data-perm-banner="on"] body { padding-bottom: calc(16px + 42px); }
+  html[data-perm-banner="on"] #toasts { padding-bottom: calc(16px + 42px); }
+}
+@media (max-width: 760px) {
+  .perm-banner-desc { display: none; }
+  .perm-banner { padding: 0 10px; }
 }
