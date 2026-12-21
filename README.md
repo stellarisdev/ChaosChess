@@ -38,11 +38,12 @@ The app opens on a start screen with three modes; the **Menu** button returns th
 
 - Hold the **right mouse button** on a square and release it on another square to draw an arrow; nothing is drawn
   while the button is still held (like Chess.com). Drawing the same arrow again removes it. Arrows are **thick and
-  blocky** with sharp mitred corners and a chunky arrowhead, and their **default colour is Chess.com yellow** (a
-  custom accent colour in Settings recolours them). **Knight moves are drawn as a sharp "L"** — the two-square leg
-  first, then the one-square leg with the arrowhead pointing into the target square. A plain **right-click** on a
-  square toggles a highlight mark (red by default, or the accent colour when *Modifier-coloured arrows* is on).
-  Multiple arrows and marks can be drawn at once.
+  blocky** with sharp mitred corners and a chunky arrowhead, and their colour is **always Chess.com yellow** (any
+  accent colour only affects the UI, not the arrows). They start and end **near the edges of the squares** rather
+  than at the centres, so they don't cover the pieces on the from/to squares. **Knight moves are drawn as a sharp
+  "L"** — the two-square leg first, then the one-square leg with the arrowhead pointing into the target square. A
+  plain **right-click** on a square toggles a highlight mark (red by default, or yellow when *Modifier-coloured
+  arrows* is on). Multiple arrows and marks can be drawn at once.
 - With **Modifier-coloured arrows** enabled (Settings → Sound & planning), hold **Shift** / **Ctrl** / **Alt** while
   drawing for green / red / blue arrows and marks; drawing an existing arrow with a different modifier recolours it.
 - **Left-click** on the board, making a move, or pressing **Esc** clears the marks for the current position.
@@ -72,8 +73,8 @@ The gear button in the app bar (or on the start screen) opens **Settings**; ever
   screen; the theme now lives here only.
 - **Accent colour** — the default green, seven preset swatches, or any custom colour. Each accent generates a
   full Material-style scheme: it deepens in light mode, lightens in dark mode, and tints the container roles,
-  surfaces, selection/last-move highlights, focus rings, switches and the arrow colour to match. The default green
-  accent keeps the yellow Chess.com-style arrows; a different accent recolours them.
+  surfaces, selection/last-move highlights, focus rings and switches to match. Planning arrows stay yellow no
+  matter which accent is chosen.
 - **Layout** — Classic (board left, panel right), **Panel left** (mirrored), **Stacked** (board on top, panel
   below) and **Board focus** (large centred board; the panel slides in from a floating *Controls* button).
 - **Board colour** — Green, Blue, Walnut, Slate, Purple or Sand. The board keeps its light colours in both themes.
@@ -98,7 +99,7 @@ The gear button in the app bar (or on the start screen) opens **Settings**; ever
   the item roulette, game end).
 - **Modifier-coloured arrows** — when on, hold **Shift** for green, **Ctrl** for red or **Alt** for blue while
   drawing an arrow or square mark (drawing the same arrow with a different modifier recolours it). Plain drags
-  use yellow (or your custom accent colour); with the option off all arrows use that same colour.
+  are always yellow; with the option off all arrows are yellow.
 
 ## Online multiplayer
 
@@ -151,7 +152,9 @@ The desktop build wraps the same web app in a native window (`electron/main.js`)
 
 - **Custom title bar:** instead of the system title bar, the window has an app-styled 40 px title bar that follows
   the chosen light/dark theme and accent colour. It is draggable, double-clicks to maximize/restore, and contains
-  the app brand, the mode pill (in a game), the Settings button, and Minimize / Maximize / Close buttons.
+  the app brand, the mode pill (in a game), the Settings button, and Minimize / Maximize / Close buttons — all
+  icons come from the bundled **Material Symbols Rounded** font (fonts.google.com/icons): `crown`, `minimize`,
+  `maximize` / `filter_none` (restore), `close` and `settings`.
   - Windows & Linux use a frameless window with these custom buttons.
   - macOS keeps its native traffic lights (with room reserved for them) over the same custom bar.
   - The page talks to Electron only through `electron/preload.js` (a sandboxed `contextBridge` with just the

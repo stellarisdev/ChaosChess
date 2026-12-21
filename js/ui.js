@@ -191,8 +191,9 @@ function applyAccent(accent) {
   }
   const p = accentPalette(accent);
   const block = pal => Object.keys(ACCENT_VARS).map(k => `${ACCENT_VARS[k]}: ${pal[k]};`).join(' ');
+  // Planning arrows keep their fixed yellow regardless of the accent.
   accentStyleEl.textContent =
-    `:root { ${block(p.dark)} --arrow-color: ${p.light.primary}; }\n` +
+    `:root { ${block(p.dark)} }\n` +
     `html[data-theme="light"] { ${block(p.light)} }\n` +
     `#board { --sq-last: hsla(${p.hue.toFixed(1)}, 55%, 72%, .7); --sq-sel: hsla(${p.hue.toFixed(1)}, 50%, 64%, .82); }\n`;
 }
@@ -313,7 +314,7 @@ function initTitlebar() {
     const maxIcon = $('tbMaxIcon'), maxBtn = $('tbMax');
     const setMax = max => {
       if (!maxIcon || !maxBtn) return;
-      maxIcon.textContent = max ? 'filter_none' : 'crop_square';
+      maxIcon.textContent = max ? 'filter_none' : 'maximize';
       maxBtn.title = max ? 'Restore' : 'Maximize';
       maxBtn.setAttribute('aria-label', max ? 'Restore' : 'Maximize');
     };
@@ -810,22 +811,42 @@ function arrowWaypoints(x1, y1, x2, y2) {
 
 function arrowSvg(x1, y1, x2, y2, cls) {
   const pts = arrowWaypoints(x1, y1, x2, y2);
+  // Start and end nearer the tile edges rather than the square centres, so
+  // arrows don't sit on top of the pieces on the from/to squares.
+  const TRIM = 0.32;
+  const [ax, ay] = pts[0], [bx0, by0] = pts[1];
+  const l0 = Math.hypot(bx0 - ax, by0 - ay);
+  if (l0 < 0.14) return '';
+  const t0 = Math.min(TRIM, l0 * 0.4);
+  const start = [ax + (bx0 - ax) / l0 * t0, ay + (by0 - ay) / l0 * t0];
+
   const [px0, py0] = pts[pts.length - 2], [tx, ty] = pts[pts.length - 1];
   const dx = tx - px0, dy = ty - py0;
   const len = Math.hypot(dx, dy);
   if (len < 0.14) return '';
   const ux = dx / len, uy = dy / len;
+  const t1 = Math.min(TRIM, len * 0.4);
+  const tipX = tx - ux * t1, tipY = ty - uy * t1;
+
+  // Trimmed waypoints: start → (corner) → tip.
+  const wp = pts.map(p => [p[0], p[1]]);
+  wp[0] = start;
+  wp[wp.length - 1] = [tipX, tipY];
+  const prev = wp[wp.length - 2];
+  const lastLen = Math.hypot(tipX - prev[0], tipY - prev[1]);
+  if (lastLen < 0.12) return '';
+
   // Chunky Chess.com-style proportions: wide blocky shaft + big solid head.
-  const head = Math.min(0.4, len * 0.6), half = head * 0.68;
-  const bx = tx - ux * head, by = ty - uy * head;
-  const sx = tx - ux * (head - 0.02), sy = ty - uy * (head - 0.02);
+  const head = Math.min(0.4, lastLen * 0.62), half = head * 0.68;
+  const bx = tipX - ux * head, by = tipY - uy * head;
+  const sx = tipX - ux * (head - 0.02), sy = tipY - uy * (head - 0.02);
   const px = -uy, py = ux;
   const f = n => n.toFixed(3);
-  const headPts = [[tx, ty], [bx + px * half, by + py * half], [bx - px * half, by - py * half]]
+  const headPts = [[tipX, tipY], [bx + px * half, by + py * half], [bx - px * half, by - py * half]]
     .map(p => f(p[0]) + ',' + f(p[1])).join(' ');
   // Hard mitred corners: knight moves are a sharp "L", never rounded.
-  let d = `M ${f(pts[0][0])} ${f(pts[0][1])}`;
-  for (let i = 1; i < pts.length - 1; i++) d += ` L ${f(pts[i][0])} ${f(pts[i][1])}`;
+  let d = `M ${f(wp[0][0])} ${f(wp[0][1])}`;
+  for (let i = 1; i < wp.length - 1; i++) d += ` L ${f(wp[i][0])} ${f(wp[i][1])}`;
   d += ` L ${f(sx)} ${f(sy)}`;
   return `<g class="arrow${cls ? ' ' + cls : ''}"><path d="${d}"/><polygon points="${headPts}"/></g>`;
 }
