@@ -154,7 +154,7 @@ The desktop build wraps the same web app in a native window (`electron/main.js`)
   the chosen light/dark theme and accent colour. It is draggable, double-clicks to maximize/restore, and contains
   the app brand, the mode pill (in a game), the Settings button, and Minimize / Maximize / Close buttons — all
   icons come from the bundled **Material Symbols Rounded** font (fonts.google.com/icons): `crown`, `minimize`,
-  `maximize` / `filter_none` (restore), `close` and `settings`.
+  `crop_square` (maximize) / `filter_none` (restore), `close` and `settings`.
   - Windows & Linux use a frameless window with these custom buttons.
   - macOS keeps its native traffic lights (with room reserved for them) over the same custom bar.
   - The page talks to Electron only through `electron/preload.js` (a sandboxed `contextBridge` with just the

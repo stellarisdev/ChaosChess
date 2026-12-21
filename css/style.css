@@ -1322,6 +1322,9 @@ html[data-titlebar="on"] .titlebar {
   background: none; color: var(--on-surface-variant); cursor: pointer;
 }
 .titlebar-btn .ms { font-size: 18px; }
+/* Material Symbols' "minimize" line sits low in its em box; nudge it to the
+   visual centre so it lines up with the square and close glyphs. */
+#tbMin .ms { transform: translateY(-2px); }
 .titlebar-btn:hover { background: var(--state-10); color: var(--on-surface); }
 .titlebar-btn.close:hover { background: #c42b1c; color: #fff; }
 .titlebar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }

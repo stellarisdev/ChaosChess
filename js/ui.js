@@ -314,7 +314,7 @@ function initTitlebar() {
     const maxIcon = $('tbMaxIcon'), maxBtn = $('tbMax');
     const setMax = max => {
       if (!maxIcon || !maxBtn) return;
-      maxIcon.textContent = max ? 'filter_none' : 'maximize';
+      maxIcon.textContent = max ? 'filter_none' : 'crop_square';
       maxBtn.title = max ? 'Restore' : 'Maximize';
       maxBtn.setAttribute('aria-label', max ? 'Restore' : 'Maximize');
     };
