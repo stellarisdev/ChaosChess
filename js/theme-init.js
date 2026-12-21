@@ -2,8 +2,17 @@
 // (A separate file so the Electron build can enforce a strict script-src 'self' CSP.)
 try {
   let mode = null;
+  let s = null;
   try {
-    const s = JSON.parse(localStorage.getItem('chaos-settings') || 'null');
+    if (window.chaosWindow && typeof window.chaosWindow.readSettings === 'function') {
+      const str = window.chaosWindow.readSettings();
+      if (typeof str === 'string' && str) s = JSON.parse(str);
+    }
+  } catch (e) { s = null; }
+  if (!s) {
+    try { s = JSON.parse(localStorage.getItem('chaos-settings') || 'null'); } catch (e) { s = null; }
+  }
+  try {
     if (s && (s.themeMode === 'light' || s.themeMode === 'dark' || s.themeMode === 'system')) mode = s.themeMode;
   } catch (e) {}
   if (!mode) {

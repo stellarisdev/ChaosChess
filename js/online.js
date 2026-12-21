@@ -133,7 +133,7 @@ const ONLINE = (function () {
   function sanitizeState(v) {
     if (!isObj(v)) return null;
     const top = ['rows', 'cols', 'board', 'tiles', 'turn', 'ep', 'half', 'full', 'ply', 'lastMove', 'modifiers',
-      'inventory', 'itemUsed', 'skipTurn', 'chaos', 'hasRoyal', 'royalsLost', 'log'];
+      'inventory', 'itemUsed', 'skipTurn', 'secondMove', 'chaos', 'hasRoyal', 'royalsLost', 'log'];
     for (const k of Object.keys(v)) if (!top.includes(k)) return null;
     for (const k of top) if (!hasOwn(v, k)) return null;
     const { rows, cols } = v;
@@ -177,6 +177,12 @@ const ONLINE = (function () {
       lastMove = { from: [v.lastMove.from[0], v.lastMove.from[1]], to: [v.lastMove.to[0], v.lastMove.to[1]] };
       if (v.lastMove.failed !== undefined) lastMove.failed = v.lastMove.failed;
     }
+    let secondMove = null;
+    if (v.secondMove !== null) {
+      if (!exactKeys(v.secondMove, ['color', 'excludeId']) || !isColor(v.secondMove.color) ||
+          !isInt(v.secondMove.excludeId, 1, 1e9) || v.secondMove.color !== v.turn) return null;
+      secondMove = { color: v.secondMove.color, excludeId: v.secondMove.excludeId };
+    }
     if (!Array.isArray(v.modifiers) || v.modifiers.length > 12) return null;
     const modifiers = [];
     for (const m of v.modifiers) {
@@ -203,7 +209,7 @@ const ONLINE = (function () {
     for (const e of v.log) { const se = sanitizeLogEntry(e); if (!se) return null; log.push(se); }
     return {
       rows, cols, board, tiles, turn: v.turn, ep, half: v.half, full: v.full, ply: v.ply, lastMove,
-      modifiers, inventory, itemUsed: v.itemUsed, skipTurn: v.skipTurn,
+      modifiers, inventory, itemUsed: v.itemUsed, skipTurn: v.skipTurn, secondMove,
       chaos: { countdown: v.chaos.countdown }, hasRoyal: { w: v.hasRoyal.w, b: v.hasRoyal.b },
       royalsLost: { w: v.royalsLost.w, b: v.royalsLost.b }, log,
     };
@@ -235,7 +241,7 @@ const ONLINE = (function () {
   // Host → guest: authoritative state snapshot (+ any new history entries).
   function validateSyncMsg(m) {
     if (!isObj(m) || m.t !== 'sync') return null;
-    if (!exactKeys(m, ['t', 'full', 'state', 'entries', 'result', 'sounds'], ['yourColor'])) return null;
+    if (!exactKeys(m, ['t', 'full', 'state', 'entries', 'result', 'sounds'], ['yourColor', 'permanent', 'chaos', 'tailEvents'])) return null;
     if (typeof m.full !== 'boolean') return null;
     const state = sanitizeState(m.state);
     if (!state) return null;
@@ -249,7 +255,24 @@ const ONLINE = (function () {
     if (m.full) {
       if (!isColor(m.yourColor)) return null;
       out.yourColor = m.yourColor;
-    } else if (m.yourColor !== undefined) return null;
+      if (m.permanent !== undefined) {
+        if (!(m.permanent === 'none' || modIdOk(m.permanent))) return null;
+        out.permanent = m.permanent;
+      }
+      if (m.chaos !== undefined) {
+        if (typeof m.chaos !== 'boolean') return null;
+        out.chaos = m.chaos;
+      }
+      if (m.tailEvents !== undefined) return null;
+    } else {
+      if (m.yourColor !== undefined || m.permanent !== undefined || m.chaos !== undefined) return null;
+      if (m.tailEvents !== undefined) {
+        if (entries.length !== 0 || !Array.isArray(m.tailEvents) || m.tailEvents.length > MAX_EVENTS) return null;
+        const te = [];
+        for (const ev of m.tailEvents) { const se = sanitizeLogEntry(ev); if (!se) return null; te.push(se); }
+        out.tailEvents = te;
+      }
+    }
     return out;
   }
 

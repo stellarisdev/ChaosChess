@@ -20,6 +20,8 @@ let hostSideChoice = 'w';     // colour the host picked in the lobby
 let lobbyKind = 'host';       // 'host' | 'join' — which lobby panel is showing
 const botCfg = { level: 'medium', humanColor: 'w', botColor: 'b' };
 const botStats = { sf: 0, builtin: 0 }; // moves chosen by Stockfish vs the built-in engine (debug/tests)
+let guestChaosOn = null;          // online guest: host's Chaos mode setting (from the full sync)
+let matchPermanentRoll = undefined; // host: 'none' | modifier id rolled for this match (undefined = none rolled)
 
 // =====================================================================
 //  SETTINGS (display) — stored in localStorage, applied live
@@ -47,7 +49,6 @@ const DEFAULT_SETTINGS = {
   volume: 100,             // 0..100
   colorArrows: false,      // Shift/Ctrl/Alt draw green/red/blue arrows & marks
   // Permanent modifiers rolled at the start of a match
-  permanentChance: 30,     // 0..100 (%)
   permanentPool: ['double-trouble'], // modifier ids eligible to be permanent
 };
 // [settings key, checkbox id] for the switch rows in the Settings screen.
@@ -213,9 +214,20 @@ function applyBoardTheme() {
 
 // ----- Loading / saving -------------------------------------------------
 function loadSettings() {
-  settings = { ...DEFAULT_SETTINGS };
+  settings = { ...DEFAULT_SETTINGS, permanentPool: [...DEFAULT_SETTINGS.permanentPool] };
   let raw = null;
-  try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { raw = null; }
+  // Desktop app: prefer the JSON file in userData (survives restarts even if
+  // the web storage is cleared); browser: localStorage.
+  const api = typeof window !== 'undefined' ? window.chaosWindow : null;
+  if (api && typeof api.readSettings === 'function') {
+    try {
+      const str = api.readSettings();
+      if (typeof str === 'string' && str) raw = JSON.parse(str);
+    } catch (e) { raw = null; }
+  }
+  if (!raw || typeof raw !== 'object') {
+    try { raw = JSON.parse(localStorage.getItem(SETTINGS_KEY) || 'null'); } catch (e) { raw = null; }
+  }
   if (raw && typeof raw === 'object') {
     if (['light', 'dark', 'system'].includes(raw.themeMode)) settings.themeMode = raw.themeMode;
     if (typeof raw.accent === 'string' && (raw.accent === 'default' || /^#[0-9a-f]{6}$/i.test(raw.accent))) settings.accent = raw.accent.toLowerCase();
@@ -223,7 +235,6 @@ function loadSettings() {
     if (raw.layout && LAYOUTS[raw.layout]) settings.layout = raw.layout;
     if (Number.isFinite(raw.boardScale)) settings.boardScale = clampNum(Math.round(raw.boardScale / 5) * 5, 60, 100);
     if (Number.isFinite(raw.volume)) settings.volume = clampNum(Math.round(raw.volume / 5) * 5, 0, 100);
-    if (Number.isFinite(raw.permanentChance)) settings.permanentChance = clampNum(Math.round(raw.permanentChance / 5) * 5, 0, 100);
     if (Array.isArray(raw.permanentPool)) {
       settings.permanentPool = raw.permanentPool.filter((id, i, arr) =>
         typeof id === 'string' && MODIFIERS[id] && MODIFIERS[id].kind === 'rule' && arr.indexOf(id) === i);
@@ -237,9 +248,17 @@ function loadSettings() {
       if (t === 'light' || t === 'dark') settings.themeMode = t;
     } catch (e) {}
   }
+  // Keep both stores in sync (also migrates old localStorage-only settings
+  // into the desktop app's file on first launch).
+  saveSettings();
 }
 function saveSettings() {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings)); } catch (e) {}
+  const json = JSON.stringify(settings);
+  try { localStorage.setItem(SETTINGS_KEY, json); } catch (e) {}
+  const api = typeof window !== 'undefined' ? window.chaosWindow : null;
+  if (api && typeof api.writeSettings === 'function') {
+    try { api.writeSettings(json); } catch (e) {}
+  }
 }
 
 // ----- Theme (Light / Dark / System) --------------------------------------
@@ -313,7 +332,7 @@ function initTitlebar() {
   de.dataset.platform = api.platform || 'linux';
   // The in-app header's mode pill and settings button move into the title bar.
   const tools = $('titlebarTools');
-  if (tools) tools.append($('modePill'), $('settingsBtn'));
+  if (tools) tools.append($('permSplash'), $('modePill'), $('settingsBtn'));
   const controls = $('titlebarControls');
   if (controls && api.platform === 'darwin') {
     // macOS keeps its native traffic lights (titleBarStyle: hiddenInset).
@@ -432,8 +451,6 @@ function renderSettings() {
   $('setVolume').value = settings.volume;
   $('setVolumeVal').textContent = settings.volume + '%';
   $('setVolume').disabled = !settings.sound;
-  $('setPermChance').value = settings.permanentChance;
-  $('setPermChanceVal').textContent = settings.permanentChance + '%';
 
   // Permanent modifier pool: one switch per rule modifier
   const poolEl = $('permPoolList');
@@ -489,12 +506,6 @@ function initSettingsUI() {
     $('setVolumeVal').textContent = settings.volume + '%';
     saveSettings();
     applySoundSettings();
-  });
-  const pc = $('setPermChance');
-  pc.addEventListener('input', () => {
-    settings.permanentChance = clampNum(Math.round(Number(pc.value) / 5) * 5, 0, 100);
-    $('setPermChanceVal').textContent = settings.permanentChance + '%';
-    saveSettings();
   });
   const sc = $('setBoardScale');
   sc.addEventListener('input', () => {
@@ -588,6 +599,10 @@ const ITEM_DECIDE_MS = 672.719;
 const ITEM_DECIDE_OVERLAP_MS = 100;
 
 // ----- Permanent modifiers (rolled at the start of a match) -------------
+// "None" is exclusive to the permanent-modifier roulette (never in the
+// modifier library or the pool): landing on it means no permanent modifier.
+const PERM_NONE = { id: 'none', name: 'None', icon: 'celebration', description: 'You got lucky.' };
+const PERM_NONE_CHANCE = { calm: 0.8, normal: 0.5, wild: 0.15 };
 let permReveal = null, permRevealEpoch = 0;
 function cancelPermanentReveal() {
   permRevealEpoch++;
@@ -597,32 +612,43 @@ function permanentPoolIds() {
   const pool = Array.isArray(settings.permanentPool) ? settings.permanentPool : [];
   return pool.filter(id => MODIFIERS[id] && MODIFIERS[id].kind === 'rule');
 }
-// Returns the id of the permanent modifier to use this match, or null.
+function permanentModifierDef(id) { return id ? (MODIFIERS[id] || null) : PERM_NONE; }
+// Rolls the permanent-modifier roulette result for a new match.
+// Returns { roll: false } when Chaos mode is off (no roulette at all), else
+// { roll: true, id } where id === null means the "None" face.
+// None probability: Calm 80%, Normal 50%, Wild 15%; otherwise uniform in pool.
 function rollPermanentModifier() {
-  const chance = Number(settings.permanentChance) || 0;
+  if (!chaosSettings.enabled) return { roll: false, id: null };
+  const noneChance = PERM_NONE_CHANCE[chaosSettings.pace] ?? PERM_NONE_CHANCE.normal;
   const pool = permanentPoolIds();
-  if (!pool.length || chance <= 0) return null;
-  if (Math.random() * 100 >= chance) return null;
-  return randomChoice(pool);
+  if (!pool.length || Math.random() < noneChance) return { roll: true, id: null };
+  return { roll: true, id: randomChoice(pool) };
 }
 function permanentModifierInState(st) {
   if (!st || !Array.isArray(st.modifiers)) return null;
   const inst = st.modifiers.find(m => m.expiresAt == null && MODIFIERS[m.id] && MODIFIERS[m.id].kind === 'rule');
   return inst ? inst.id : null;
 }
-// Plays the (flashy) permanent-modifier roulette for `id`, then releases the
-// busy state and shows a toast. Caller has already set busy = true.
+// Chaos mode for the current match (online guests follow the host's setting).
+function chaosOnForMatch() {
+  if (mode === 'online' && net && net.role === 'guest' && guestChaosOn !== null) return guestChaosOn;
+  return chaosSettings.enabled;
+}
+// Plays the (flashy) permanent-modifier roulette for `id` (null = None),
+// then releases the busy state and shows a toast. Caller set busy = true.
 function playPermanentReveal(id) {
-  const def = MODIFIERS[id];
+  const def = permanentModifierDef(id);
   if (!def) { busy = false; return; }
   const token = ++permRevealEpoch;
-  const rev = showPermanentRoulette(def);
+  const rev = showPermanentRoulette(id);
   permReveal = rev;
   rev.promise.then(() => {
     if (token !== permRevealEpoch) return;
     permReveal = null;
     busy = false;
-    showToasts([{ text: `Permanent modifier: ${def.name} — ${def.description}`, kind: 'chaos', icon: def.icon || 'auto_awesome', modifier: def.id }]);
+    const toast = { text: id ? `Permanent modifier: ${def.name} — ${def.description}` : 'No permanent modifier — You got lucky.', kind: 'chaos', icon: def.icon || 'auto_awesome' };
+    if (id) toast.modifier = id;
+    showToasts([toast]);
     render();
     scheduleBot();
   });
@@ -636,19 +662,22 @@ function newGame({ reveal = true, permanent = true } = {}) {
   busy = false;
   if (mode === 'bot') botEpoch++;
   resetReview(); marks.clear(); guestStates = [];
-  const wanted = permanent ? rollPermanentModifier() : null;
+  const roll = permanent ? rollPermanentModifier() : { roll: false, id: null };
+  const wanted = roll.roll ? roll.id : null;
   const st = createState(wanted ? { modifiers: [wanted] } : undefined);
   const appliedPerm = wanted && permanentModifierInState(st) === wanted ? wanted : null;
+  matchPermanentRoll = roll.roll ? (appliedPerm || 'none') : undefined;
   const legal = legalMoves(st);
   game = { state: st, legal, history: [], keys: [positionKey(st, legal)], result: null };
   selected = null; pendingPromo = null;
   computeResult();
   if (mode === 'local' && settings.autoFlipLocal) flipped = false;
-  if (appliedPerm && reveal) busy = true;
+  const showReveal = roll.roll && reveal;
+  if (showReveal) busy = true;
   render();
   // Host: share the fresh game with the guest. (Bot scheduling happens in render.)
   if (mode === 'online' && net && net.role === 'host') netSendFullSync();
-  if (appliedPerm && reveal) playPermanentReveal(appliedPerm);
+  if (showReveal) playPermanentReveal(appliedPerm || null);
 }
 
 // Which colour the local human controls (null = both, local hot-seat).
@@ -688,6 +717,49 @@ function commit(next, entry) {
   if (mode === 'online' && net && net.role === 'host') netSendSync(stored);
 }
 
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+
+// Dice rolls decide whether a move succeeds, so they play BEFORE the move is
+// committed (online: the guest plays them too, before the sync arrives).
+async function resolveDiceEvents(next, events) {
+  let guestDone = null;
+  if (mode === 'online' && net && net.role === 'host') {
+    guestDone = net.sendResolve(
+      { w: next.inventory.w, b: next.inventory.b },
+      events.map(e => ({ dice: e.dice })),
+    );
+  }
+  render();
+  busy = true;
+  try {
+    for (const e of events) await showDice(e.dice);
+    if (guestDone) await guestDone;
+  } finally { busy = false; }
+}
+
+// The Item Roulette only changes inventories, so it plays AFTER the move is
+// committed and shown on the board (e.g. after Black's 5th move).
+async function resolveItemEvents(next, events) {
+  let guestDone = null;
+  if (mode === 'online' && net && net.role === 'host') {
+    guestDone = net.sendResolve(
+      { w: next.inventory.w, b: next.inventory.b },
+      events.map(e => ({ itemRoll: { w: e.itemRoll.w, b: e.itemRoll.b } })),
+    );
+  }
+  render();
+  busy = true;
+  try {
+    for (const e of events) await resolveItemRoll(next, e, guestDone);
+    if (guestDone) await guestDone;
+  } finally { busy = false; }
+  // Host: sync the updated inventories and the resolved log text to the guest.
+  if (mode === 'online' && net && net.role === 'host') netSendStateOnly(next.log);
+  render();
+  showToasts(events.filter(e => e.kind === 'item' && !e.dice));
+  scheduleBot();
+}
+
 async function makeMove(m, promoType) {
   let san = moveSAN(game.state, m, promoType, game.legal);
   const mover = game.state.turn;
@@ -701,8 +773,9 @@ async function makeMove(m, promoType) {
   const after = failed ? null : applyMove(game.state, m, promoType);
   const givesCheck = !!after && inCheck(after, after.turn);
 
-  // Roll any dice / spin the item roulette before revealing the outcome
-  await resolveEffects(next);
+  const diceEvents = next.log.filter(e => e.dice);
+  const itemEvents = next.log.filter(e => e.itemRoll);
+  if (diceEvents.length) await resolveDiceEvents(next, diceEvents);
   // dice can make a capture fail, so only count it if the move happened
   const capturedType = m.captured && !failed ? m.captured.type : null;
   const capturedColor = m.captured && !failed ? m.captured.color : null;
@@ -712,11 +785,18 @@ async function makeMove(m, promoType) {
   const nextKey = positionKey(next, nextLegal);
   const over = !!gameResult(next, nextLegal, { repetitions: game.keys.filter(k => k === nextKey).length + 1 });
   const sounds = moveSoundList(m, failed, givesCheck, over);
+  // Hold the bot / board input while the post-move Item Roulette is pending.
+  if (itemEvents.length) busy = true;
   commit(next, { move: m, san, color: mover, capturedType, capturedColor, num: game.state.full, sounds });
   for (const s of sounds) playSfx(s);
   render();
   showToasts(next.log.filter(e => !e.dice && !e.itemRoll));
   if (game.result) showResults();
+  if (itemEvents.length) {
+    // Let the move appear on the board first, then transition into the roulette.
+    await delay(300);
+    await resolveItemEvents(next, itemEvents);
+  }
 }
 
 // Board sound names for a move, like on chess.com: one sound per move, in
@@ -1041,8 +1121,25 @@ function render() {
   renderPlayers();
   renderTab();
   renderModePill();
+  renderPermSplash();
   renderArrows();
   scheduleBot();
+}
+
+// Persistent "splash" for the permanent modifier (if any) during the game.
+function renderPermSplash() {
+  const box = $('permSplash');
+  if (!box) return;
+  const s = game && game.state;
+  const inst = s && Array.isArray(s.modifiers)
+    ? s.modifiers.find(m => m.expiresAt == null && MODIFIERS[m.id] && MODIFIERS[m.id].kind === 'rule')
+    : null;
+  if (!inst) { box.hidden = true; box.innerHTML = ''; box.removeAttribute('title'); return; }
+  const def = MODIFIERS[inst.id];
+  box.hidden = false;
+  box.title = def.description;
+  box.innerHTML = '';
+  box.append(icon(def.icon || 'auto_awesome', 'fill'), el('span', 'perm-splash-label', 'Permanent'), el('span', 'perm-splash-name', def.name));
 }
 
 function renderPromo(m) {
@@ -1092,20 +1189,20 @@ function renderStatus() {
     ic = 'warning';
     statusEl.classList.add('check');
   } else if (mode === 'bot' && s.turn === botCfg.botColor) {
-    text = 'Bot is thinking…';
+    text = s.secondMove ? 'Bot is thinking… (second move)' : 'Bot is thinking…';
     ic = 'smart_toy';
   } else if (mode === 'bot') {
-    text = `Your move (${colorName(s.turn)})`;
-    ic = 'chess_pawn';
+    text = s.secondMove ? 'Your move — second move (Double Move)' : `Your move (${colorName(s.turn)})`;
+    ic = s.secondMove ? 'double_arrow' : 'chess_pawn';
   } else if (mode === 'online' && myColor() !== null && s.turn === myColor()) {
-    text = busy ? 'Waiting for the host…' : `Your move (${colorName(s.turn)})`;
-    ic = busy ? 'hourglass_top' : 'chess_pawn';
+    text = busy ? 'Waiting for the host…' : (s.secondMove ? 'Your move — second move (Double Move)' : `Your move (${colorName(s.turn)})`);
+    ic = busy ? 'hourglass_top' : (s.secondMove ? 'double_arrow' : 'chess_pawn');
   } else if (mode === 'online') {
-    text = `Waiting for ${colorName(s.turn)}…`;
+    text = `Waiting for ${colorName(s.turn)}…${s.secondMove ? ' (second move)' : ''}`;
     ic = 'hourglass_top';
   } else {
-    text = `${colorName(s.turn)} to move`;
-    ic = 'chess_pawn';
+    text = s.secondMove ? `${colorName(s.turn)} — second move (Double Move)` : `${colorName(s.turn)} to move`;
+    ic = s.secondMove ? 'double_arrow' : 'chess_pawn';
   }
   statusEl.append(icon(ic, 'fill'), el('span', null, text));
 }
@@ -1139,7 +1236,7 @@ function renderModePill() {
 // only once per turn) opens the "use item" confirmation.
 function itemsEl(color) {
   const s = viewState();
-  const inv = s.inventory?.[color] || [];
+  const inv = chaosOnForMatch() ? (s.inventory?.[color] || []) : [];
   const box = el('div', 'items');
   for (let i = 0; i < MAX_INVENTORY; i++) {
     const id = inv[i];
@@ -1148,7 +1245,7 @@ function itemsEl(color) {
     const b = document.createElement('button');
     b.type = 'button';
     b.className = 'item-slot filled';
-    const usable = !menuOpen && !game.result && !busy && !pendingPromo && !drag && !isReviewing() && s.turn === color && !s.itemUsed &&
+    const usable = chaosOnForMatch() && !menuOpen && !game.result && !busy && !pendingPromo && !drag && !isReviewing() && s.turn === color && !s.itemUsed &&
       (myColor() === null || color === myColor());
     b.disabled = !usable;
     b.title = `${def.name} — ${def.description}` +
@@ -1211,7 +1308,7 @@ function renderPlayers() {
     }
     container.appendChild(av);
     container.appendChild(info);
-    container.appendChild(itemsEl(color));
+    if (chaosOnForMatch()) container.appendChild(itemsEl(color));
     if (!reviewing && !game.result && s.turn === color) {
       const pill = el('div', 'turn-pill');
       pill.append(icon('hourglass_top', 'xs'), el('span', null, 'To move'));
@@ -1348,14 +1445,21 @@ function renderChaos() {
   // what was chosen and what is currently in effect.
   const title = $('chaosSummaryTitle'), desc = $('chaosSummaryDesc');
   if (title && desc) {
+    const on = chaosOnForMatch();
     if (mode === 'online' && net && net.role === 'guest') {
-      title.textContent = 'Chaos rules: set by the host';
-      desc.textContent = 'Locked for this match.';
+      if (on) {
+        title.textContent = 'Chaos rules: set by the host';
+        desc.textContent = 'Locked for this match.';
+      } else {
+        title.textContent = 'Chaos rules: Off (set by the host)';
+        desc.textContent = 'Normal chess — no chaos rules, events, items or permanent modifiers.';
+      }
+    } else if (!on) {
+      title.textContent = 'Chaos mode: Off';
+      desc.textContent = 'Normal chess — no chaos rules, events, items, Item Roulette or permanent modifiers.';
     } else {
-      title.textContent = 'Chaos mode: ' + (chaosSettings.enabled ? 'On' : 'Off');
-      desc.textContent = chaosSettings.enabled
-        ? `Pace: ${chaosPaceName(chaosSettings.pace)} · Chosen before the match — locked for this game.`
-        : 'Random rules and board events are off — Item Roulette still runs every 5 turns.';
+      title.textContent = 'Chaos mode: On';
+      desc.textContent = `Pace: ${chaosPaceName(chaosSettings.pace)} · Chosen before the match — locked for this game.`;
     }
   }
   const s = game.state;
@@ -1466,7 +1570,9 @@ function showDice(d) {
 }
 
 // Flashy single-reel roulette for the permanent modifier rolled at match start.
-function showPermanentRoulette(def) {
+// `resultId` is a rule modifier id, or null for the special "None" face.
+function showPermanentRoulette(resultId) {
+  const def = permanentModifierDef(resultId) || PERM_NONE;
   let resolveFn;
   const promise = new Promise(r => { resolveFn = r; });
   const scrim = el('div', 'scrim perm-roulette-scrim');
@@ -1481,10 +1587,10 @@ function showPermanentRoulette(def) {
   const win = el('div', 'roulette-window');
   const viewport = el('div', 'roulette-viewport');
   const strip = el('div', 'roulette-strip');
-  const ruleIds = Object.keys(MODIFIERS).filter(id => MODIFIERS[id].kind === 'rule');
+  const faces = [...Object.keys(MODIFIERS).filter(id => MODIFIERS[id].kind === 'rule'), 'none'];
   for (let i = 0; i <= ROULETTE_STEPS; i++) {
-    const id = i === ROULETTE_STEPS ? def.id : randomChoice(ruleIds);
-    const d = MODIFIERS[id] || def;
+    const id = i === ROULETTE_STEPS ? (resultId || 'none') : randomChoice(faces);
+    const d = id === 'none' ? PERM_NONE : (MODIFIERS[id] || def);
     const cell = el('div', 'roulette-cell');
     cell.append(icon(d.icon || 'auto_awesome', 'fill'));
     strip.appendChild(cell);
@@ -1597,75 +1703,97 @@ function rouletteColumn(color, finalId) {
 // decide sound just before the roulette sound finishes.
 function showItemRoulette(roll) {
   return new Promise(resolve => {
+    const INTRO_MS = 1050, REEL_IN_MS = 340;
     const scrim = el('div', 'scrim roulette-scrim');
-    const card = el('div', 'dialog roulette-dialog');
-    card.append(el('div', 'dialog-title', 'Item Roulette'), el('div', 'dialog-sub', 'Both players spin the Item Box!'));
+    const card = el('div', 'dialog roulette-dialog item-roulette-dialog intro');
+
+    // Phase 1: compact intro popup (icon + title + animation).
+    const intro = el('div', 'roulette-intro');
+    const badge = el('div', 'roulette-intro-icon');
+    badge.appendChild(icon('redeem', 'fill'));
+    intro.append(badge,
+      el('div', 'roulette-intro-title', 'Item Roulette!'),
+      el('div', 'roulette-intro-sub', 'Both players spin the Item Box!'));
+
+    // Phase 2: the existing two-reel roulette, revealed inside the same card.
+    const content = el('div', 'roulette-content');
+    content.append(el('div', 'dialog-title', 'Item Roulette'), el('div', 'dialog-sub', 'Both players spin the Item Box!'));
     const colsEl = el('div', 'roulette-cols');
     const cols = [rouletteColumn('w', roll.w), rouletteColumn('b', roll.b)];
     cols.forEach(c => colsEl.appendChild(c.col));
-    card.appendChild(colsEl);
+    content.appendChild(colsEl);
+
+    card.append(intro, content);
     scrim.appendChild(card);
     document.body.appendChild(scrim);
 
-    // Measure the reels from computed layout — not getBoundingClientRect, which
-    // is still scaled down while the dialog's open animation runs. The landing
-    // position then always centres the winning cell in the selector, at any size.
-    const geo = cols.map(c => {
-      const cs = getComputedStyle(c.win);
-      const cellH = parseFloat(cs.getPropertyValue('--rcell')) || c.strip.firstElementChild.offsetHeight || 86;
-      const winH = parseFloat(cs.getPropertyValue('--rwin-h')) || c.win.offsetHeight || cellH;
-      return { cellH, pad: (winH - cellH) / 2 };
-    });
-    const place = (i, pos) => {
-      cols[i].strip.style.transform = `translate3d(0, ${geo[i].pad - pos * geo[i].cellH}px, 0)`;
-    };
-    cols.forEach((c, i) => place(i, 0));
-
-    const rouletteMs = playSfx('roulette') ?? ITEM_ROULETTE_MS;
-    // The roulette sound starts now. The reels finish when the decide sound
-    // starts, which is ITEM_DECIDE_OVERLAP_MS before the roulette sound ends.
-    const spinMs = Math.max(0, rouletteMs - ITEM_DECIDE_OVERLAP_MS);
-    const startedAt = performance.now();
-    let landed = false, finished = false, raf = 0, safety = 0, autoClose = 0;
-
-    const land = () => {
-      if (landed || finished) return;
-      landed = true;
+    let landed = false, finished = false, raf = 0, safety = 0, autoClose = 0, introTimer = 0, transTimer = 0;
+    const cleanup = () => {
       if (raf) cancelAnimationFrame(raf);
-      clearTimeout(safety);
-      cols.forEach((c, i) => {
-        place(i, ROULETTE_STEPS);
-        c.col.classList.add('landed');
-        c.name.textContent = ITEMS[c.finalId].name;
-      });
-      playSfx('decide');
-      autoClose = setTimeout(finish, ITEM_DECIDE_MS + 450);
-    };
-    const finish = () => {
-      if (finished) return;
-      finished = true;
-      if (raf) cancelAnimationFrame(raf);
-      clearTimeout(safety); clearTimeout(autoClose);
+      clearTimeout(safety); clearTimeout(autoClose); clearTimeout(introTimer); clearTimeout(transTimer);
       scrim.remove();
-      resolve();
     };
-    // Constant speed from start to finish: the reels keep the same pace the
-    // whole way through and simply stop on the winning item once the time is up.
-    const frame = () => {
-      if (landed || finished) return;
-      const u = Math.min(1, Math.max(0, (performance.now() - startedAt) / spinMs));
-      const pos = u * ROULETTE_STEPS;
-      for (let i = 0; i < cols.length; i++) place(i, pos);
-      if (u >= 1) { land(); return; }
+    const finish = () => { if (finished) return; finished = true; cleanup(); resolve(); };
+
+    const startSpin = () => {
+      if (finished) return;
+      // Measure the reels from computed layout — not getBoundingClientRect,
+      // which is still scaled down while the dialog's open animation runs.
+      const geo = cols.map(c => {
+        const cs = getComputedStyle(c.win);
+        const cellH = parseFloat(cs.getPropertyValue('--rcell')) || c.strip.firstElementChild.offsetHeight || 86;
+        const winH = parseFloat(cs.getPropertyValue('--rwin-h')) || c.win.offsetHeight || cellH;
+        return { cellH, pad: (winH - cellH) / 2 };
+      });
+      const place = (i, pos) => {
+        cols[i].strip.style.transform = `translate3d(0, ${geo[i].pad - pos * geo[i].cellH}px, 0)`;
+      };
+      cols.forEach((c, i) => place(i, 0));
+
+      const rouletteMs = playSfx('roulette') ?? ITEM_ROULETTE_MS;
+      // The reels finish when the decide sound starts, which is
+      // ITEM_DECIDE_OVERLAP_MS before the roulette sound ends.
+      const spinMs = Math.max(0, rouletteMs - ITEM_DECIDE_OVERLAP_MS);
+      const startedAt = performance.now();
+
+      const land = () => {
+        if (landed || finished) return;
+        landed = true;
+        if (raf) cancelAnimationFrame(raf);
+        clearTimeout(safety);
+        cols.forEach((c, i) => {
+          place(i, ROULETTE_STEPS);
+          c.col.classList.add('landed');
+          c.name.textContent = ITEMS[c.finalId].name;
+        });
+        playSfx('decide');
+        autoClose = setTimeout(finish, ITEM_DECIDE_MS + 450);
+      };
+      // Constant speed from start to finish: the reels keep the same pace the
+      // whole way through and simply stop on the winning item once the time is up.
+      const frame = () => {
+        if (landed || finished) return;
+        const u = Math.min(1, Math.max(0, (performance.now() - startedAt) / spinMs));
+        const pos = u * ROULETTE_STEPS;
+        for (let i = 0; i < cols.length; i++) place(i, pos);
+        if (u >= 1) { land(); return; }
+        raf = requestAnimationFrame(frame);
+      };
       raf = requestAnimationFrame(frame);
+      // Safety net if requestAnimationFrame is throttled (background tab).
+      safety = setTimeout(land, spinMs + 150);
     };
-    // Clicking after the reveal closes the popup early; during the spin it
-    // stays up so the roll plays out in full.
+
+    // Clicking after the reveal closes the popup early; during the intro/spin
+    // it stays up so the roll plays out in full.
     scrim.addEventListener('pointerdown', () => { if (landed) finish(); });
-    raf = requestAnimationFrame(frame);
-    // Safety net if requestAnimationFrame is throttled (background tab):
-    // land anyway once the spin time has passed.
-    safety = setTimeout(land, spinMs + 150);
+
+    introTimer = setTimeout(() => {
+      if (finished) return;
+      card.classList.remove('intro');
+      card.classList.add('reels');
+      transTimer = setTimeout(startSpin, REEL_IN_MS);
+    }, INTRO_MS);
   });
 }
 
@@ -1754,7 +1882,7 @@ function showItemReplace(color, newId, inv) {
 
 // Confirmation dialog when a player clicks one of the items in their bar.
 function showItemUse(color, index) {
-  if (busy || game.result || pendingPromo) return;
+  if (!chaosOnForMatch() || busy || game.result || pendingPromo) return;
   const s = game.state;
   const id = s.inventory[color]?.[index];
   const def = id && ITEMS[id];
@@ -1804,7 +1932,7 @@ function showItemUse(color, index) {
 // action: the turn stays with the player, who then makes their move.
 // Returns true when the item was used (or, for an online guest, sent to the host).
 async function performUseItem(color, index) {
-  if (menuOpen || settingsOpen || game.result || busy || pendingPromo || isReviewing()) return false;
+  if (!chaosOnForMatch() || menuOpen || settingsOpen || game.result || busy || pendingPromo || isReviewing()) return false;
   // Online guest: ask the host to use it; the host validates & syncs back.
   if (mode === 'online' && net && net.role === 'guest') {
     if (color !== myColor()) return false;
@@ -2045,6 +2173,8 @@ function openMenu() {
   pendingPromo = null; selected = null; endDrag();
   busy = false;
   menuOpen = true;
+  guestChaosOn = null;
+  matchPermanentRoll = undefined;
   syncTitlebar();
   mode = 'local';          // the board underneath returns to plain local defaults
   flipped = false;
@@ -2235,6 +2365,16 @@ async function joinCreateReply() {
   } finally { btn.disabled = false; }
 }
 
+// One log/toast entry in the compact wire format (no itemRoll/dice internals
+// beyond what the guest needs to display).
+function compactLogEntry(e) {
+  const o = { text: e.text };
+  if (e.kind !== undefined) o.kind = e.kind;
+  if (e.icon !== undefined) o.icon = e.icon;
+  if (e.modifier !== undefined) o.modifier = e.modifier;
+  if (e.dice !== undefined) o.dice = e.dice;
+  return o;
+}
 // Compact history entry sent from host to guest (no state snapshots).
 function compactHistEntry(entry) {
   return {
@@ -2244,14 +2384,7 @@ function compactHistEntry(entry) {
     capturedType: entry.capturedType || null,
     capturedColor: entry.capturedColor || null,
     num: entry.num != null ? entry.num : (entry.state && entry.state.full != null ? entry.state.full : null),
-    events: (entry.events || []).map(e => {
-      const o = { text: e.text };
-      if (e.kind !== undefined) o.kind = e.kind;
-      if (e.icon !== undefined) o.icon = e.icon;
-      if (e.modifier !== undefined) o.modifier = e.modifier;
-      if (e.dice !== undefined) o.dice = e.dice;
-      return o;
-    }),
+    events: (entry.events || []).map(compactLogEntry),
   };
 }
 function histEntryFromSync(e) {
@@ -2261,31 +2394,43 @@ function histEntryFromSync(e) {
 function netResult() {
   return game.result ? { winner: game.result.winner ?? null, text: game.result.text } : null;
 }
+// State in the wire format: log entries are compacted so unresolved
+// itemRoll payloads (which the guest gets separately via a resolve message)
+// never leak into the validated state snapshot.
+function wireState() {
+  return { ...game.state, log: (game.state.log || []).map(compactLogEntry) };
+}
 // Host → guest: incremental sync after an action (called from commit()).
 function netSendSync(entry) {
   if (!(mode === 'online' && net && net.role === 'host')) return;
   if (!entry) { netSendFullSync(); return; }
   net.sendSync({
-    t: 'sync', full: false, state: game.state,
+    t: 'sync', full: false, state: wireState(),
     entries: [compactHistEntry(entry)],
     result: netResult(),
     sounds: Array.isArray(entry.sounds) ? entry.sounds.slice(0, 3) : [],
   });
 }
 // Host → guest: current state only (no new history entry) — used to release
-// the guest when an item turned out to be unusable.
-function netSendStateOnly() {
+// the guest when an item turned out to be unusable, and to deliver the
+// resolved inventories/log after an Item Roulette.
+function netSendStateOnly(tailEvents) {
   if (!(mode === 'online' && net && net.role === 'host')) return;
-  net.sendSync({ t: 'sync', full: false, state: game.state, entries: [], result: netResult(), sounds: [] });
+  const msg = { t: 'sync', full: false, state: wireState(), entries: [], result: netResult(), sounds: [] };
+  if (Array.isArray(tailEvents)) msg.tailEvents = tailEvents.map(compactLogEntry);
+  net.sendSync(msg);
 }
 // Host → guest: whole-match snapshot (new game / rematch).
 function netSendFullSync() {
   if (!(mode === 'online' && net && net.role === 'host')) return;
-  net.sendSync({
-    t: 'sync', full: true, state: game.state,
+  const msg = {
+    t: 'sync', full: true, state: wireState(),
     entries: game.history.map(compactHistEntry),
     result: netResult(), sounds: [], yourColor: guestColor,
-  });
+    chaos: !!chaosSettings.enabled,
+  };
+  if (matchPermanentRoll !== undefined) msg.permanent = matchPermanentRoll;
+  net.sendSync(msg);
 }
 
 // Host: the guest asked to play a move or use an item. Only the guest's own
@@ -2341,8 +2486,13 @@ function guestApplySync(n, sync) {
     };
     selected = null; pendingPromo = null;
     cancelPermanentReveal();
-    const permId = permanentModifierInState(sync.state);
-    busy = !!permId;
+    guestChaosOn = sync.chaos !== false;
+    const hasPermField = Object.prototype.hasOwnProperty.call(sync, 'permanent');
+    const permField = hasPermField ? sync.permanent : undefined;
+    matchPermanentRoll = permField;
+    const permRevealId = hasPermField ? (permField === 'none' ? null : permField) : permanentModifierInState(sync.state);
+    const doReveal = hasPermField || permRevealId != null;
+    busy = doReveal;
     render();
     if (entering) {
       showToasts([{ text: n.safetyCode
@@ -2350,7 +2500,7 @@ function guestApplySync(n, sync) {
         : 'Connected!', kind: 'info', icon: 'lock' }]);
     }
     if (game.result) showResults();
-    if (permId) playPermanentReveal(permId);
+    if (doReveal) playPermanentReveal(permRevealId);
     return;
   }
   if (mode !== 'online' || menuOpen) return;
@@ -2363,11 +2513,20 @@ function guestApplySync(n, sync) {
   game.keys = [positionKey(sync.state, legal)];
   game.result = sync.result;
   selected = null; pendingPromo = null; busy = false;
+  let tailEvents = null;
+  if (added === 0 && Array.isArray(sync.tailEvents) && game.history.length) {
+    // Post-roulette update: the move is already on the board; replace the
+    // last history entry's placeholder event with the resolved text.
+    const last = game.history[game.history.length - 1];
+    last.events = sync.tailEvents;
+    tailEvents = sync.tailEvents;
+  }
   for (const s of sync.sounds || []) if (typeof s === 'string' && SFX_FILES[s] && s !== 'roulette' && s !== 'decide') playSfx(s);
   render();
   const newEvents = [];
   for (const e of sync.entries) for (const ev of e.events || []) newEvents.push(ev);
   showToasts(newEvents.filter(e => !e.dice && !e.itemRoll));
+  if (tailEvents) showToasts(tailEvents.filter(e => e.kind === 'item' && !e.dice));
   if (game.result) showResults();
 }
 

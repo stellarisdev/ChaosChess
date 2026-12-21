@@ -19,4 +19,7 @@ contextBridge.exposeInMainWorld('chaosWindow', {
     ipcRenderer.on('window:maximized-changed', listener);
     return () => ipcRenderer.removeListener('window:maximized-changed', listener);
   },
+  // File-backed mirror of the display settings (also kept in localStorage).
+  readSettings: () => ipcRenderer.sendSync('settings:read'),
+  writeSettings: json => ipcRenderer.send('settings:write', json),
 });

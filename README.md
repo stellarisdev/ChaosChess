@@ -24,18 +24,28 @@ The app opens on a start screen with three modes; the **Menu** button returns th
 - **Chaos is chosen before the match.** The start screen has a *Chaos rules* card: turn Chaos mode on/off and pick
   the pace (Calm / Normal / Wild). It is locked as soon as a match begins and can't be changed mid-game. For online
   games the host's choice applies; the guest's Chaos tab says "set by the host".
+- **Chaos off = a normal game of chess.** With Chaos mode off there are no chaos rules, no board events, no items
+  or Item Roulette, and no permanent-modifier roulette — just standard chess (and the bot uses Stockfish on the
+  plain position). Item slots are hidden.
 - **Rules and board events are automatic.** The chaos director applies and expires rules during play and fires
-  random events; the Item Roulette runs every 5 turns whether or not Chaos mode is on. Rules and events can't be
-  added, removed, or triggered by hand during a game: the **Modifiers** tab is a read-only reference (with an
-  *Active* badge on what is currently in effect), and the **Chaos** tab shows a locked summary plus informational
-  chips for the effects in effect.
-- **Permanent modifiers.** Every new match has a chance (Settings → Permanent modifiers → *Chance per match*,
-  30% by default) to roll one **permanent modifier** before play begins. A flashy single-reel roulette spins and
-  reveals it; it then stays active for the whole game (it never expires). Which rules are eligible is chosen in
-  Settings → *Permanent modifier pool*: by default only **Double Trouble** is ticked, and the regular mid-game
-  rules (Dice Combat, Forced Capture, Leapfrog, Crumbling Board, Shapeshifters, Portals, Self-Capture, Down with the
-  Patriarchy) can be ticked in to join the pool. Online games use the host's roll — both players see the same
-  roulette and the guest receives the permanent modifier in the synced state.
+  random events; the Item Roulette runs after every 5 turns each (after Black's 5th move, etc.) — only while
+  Chaos mode is on. Rules and events can't be added, removed, or triggered by hand during a game: the
+  **Modifiers** tab is a read-only reference (with an *Active* badge on what is currently in effect), and the
+  **Chaos** tab shows a locked summary plus informational chips for the effects in effect.
+- **Item Roulette timing:** when it fires, the move that triggered it is applied and shown on the board and move
+  list first; a short **Item Roulette!** intro popup (spinning icon, title, animation) then transitions into the
+  familiar two-reel roulette. Both players' rolled items are added to their boxes after the reels stop.
+- **Permanent modifiers.** At the start of every match while Chaos mode is on, the permanent-modifier roulette
+  **always spins** (there is no chance slider). It can land on **None** — tagged *“You got lucky.”* — which means
+  no permanent modifier; None is exclusive to the roulette and never appears as a regular modifier or pool option.
+  The odds of landing on None depend on the chaos pace: **Calm 80%**, **Normal 50%**, **Wild 15%**; otherwise a
+  modifier is picked evenly from the pool. A chosen modifier stays active for the whole game (it never expires),
+  is shown as a golden **PERMANENT** splash in the app bar for the entire game, and also appears in the Chaos tab.
+  Which rules are eligible is chosen in Settings → *Permanent modifier pool*: by default only **Double Trouble**
+  is ticked; the regular mid-game rules (Dice Combat, Forced Capture, Leapfrog, Crumbling Board, Shapeshifters,
+  Portals, Self-Capture, Down with the Patriarchy, Double Move, No Guardrails) can be ticked in. Online games use
+  the host's roll — both players see the same roulette (including None) and the guest receives the result in the
+  synced state.
 - **Double Trouble** (permanent-only): the board is doubled from left to right to **16×8** and every piece is
   duplicated on the new half with fresh, independent pieces. Each side has two full armies and **two royal
   kings** — losing either king loses the game (and both must be kept out of check). Castling works separately for
@@ -50,6 +60,14 @@ The app opens on a start screen with three modes; the **Menu** button returns th
   checkmate and losing-a-royal all apply to the queen. The king is an ordinary piece (it can be attacked, left in
   check, or captured), but as soon as the rule wears off the king is royal again: if it was captured, or it is
   now in an unavoidable check, that side loses.
+- **Double Move** (rule): each turn you may move **two different pieces**. After your first move, if it does not
+  give check and does not end the game, you make a second move with another piece (the piece that moved first is
+  excluded). Each move must be legal on its own; if no other piece can move the turn passes after one move. If the
+  first move gives check (or checkmates) the turn ends immediately. The status bar shows when the second move is
+  pending. Works in local, bot and online games (the pending second move is part of the synced state).
+- **No Guardrails** (rule): switches off the king-safety rails. You may move into check, leave your king in check,
+  ignore check, and castle while or through check; items and chaos events may also leave kings attacked. Capturing
+  the king still ends the game; checkmate only happens when a side truly has no moves at all.
 - **Grand Shuffle** (item + board event): every piece on both sides — pawns, kings and all — is scattered to a
   random square **anywhere on the board** (not just occupied squares); pawns that land on their last rank promote
   to queens. The original **Shuffle** event/item (mixing each side's non-king, non-pawn pieces) still exists.
@@ -130,11 +148,14 @@ The gear button in the app bar (or on the start screen) opens **Settings**; ever
 
 **Permanent modifiers**
 
-- **Chance per match** — a 0–100% slider (30% default; 0% turns permanent modifiers off) for the chance that a
-  permanent modifier is rolled at the start of a new match.
 - **Permanent modifier pool** — one switch per rule modifier. Only ticked modifiers are eligible for the
-  match-start roulette; the default pool is just **Double Trouble**. The choices are saved with the other
-  settings.
+  match-start roulette (the roulette itself always spins while Chaos mode is on; landing on *None* means no
+  permanent modifier, with odds Calm 80% / Normal 50% / Wild 15%). The default pool is just **Double Trouble**.
+  The choices are saved with the other settings.
+
+All Settings choices are saved immediately and persist between sessions: in `localStorage` (`chaos-settings`) in
+the browser, and in both `localStorage` and a `settings.json` file in the desktop app's user-data folder (written
+through the sandboxed preload bridge) so they survive app restarts even if web storage is cleared.
 
 ## Online multiplayer
 

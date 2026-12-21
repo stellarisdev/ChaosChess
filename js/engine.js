@@ -24,6 +24,7 @@
 //    itemUsed: false,                         (has the player to move used an item this turn?)
 //    skipTurn: null,                          (color that loses its next turn, from the Skip item)
 //    chaos:  { countdown },                   (chaos director bookkeeping)
+//    secondMove: null | { color, excludeId },  (Double Move: same player moves a different piece again)
 //    hasRoyal: { w, b },
 //    royalsLost: { w: null|'k'|'q', b: null|'k'|'q' }, (set when a royal piece is captured)
 //    log:    [{ text, kind?, dice?, itemRoll?, icon? }]  (events produced by the last action)
@@ -96,6 +97,8 @@ function forEachPiece(s, fn) {
 // an ordinary piece until the rule wears off.
 const PATRIARCHY_ID = 'down-with-the-patriarchy';
 const SELF_CAPTURE_ID = 'self-capture';
+const DOUBLE_MOVE_ID = 'double-move';
+const NO_GUARDRAILS_ID = 'no-guardrails';
 const hasModifier = (s, id) => !!s && Array.isArray(s.modifiers) && s.modifiers.some(m => m.id === id);
 function colorHasQueen(s, color) {
   for (let r = 0; r < s.rows; r++)
@@ -247,7 +250,8 @@ const Movers = {
     return (s, r, c, p, emit, attacks) => {
       if (attacks || p.moved) return;
       const enemy = opp(p.color);
-      if (isAttacked(s, r, c, enemy)) return;
+      const noGuard = hasModifier(s, NO_GUARDRAILS_ID);
+      if (!noGuard && isAttacked(s, r, c, enemy)) return;
       for (const dir of [-1, 1]) {
         let cc = c + dir;
         while (onBoard(s, r, cc) && !s.board[r][cc]) cc += dir;
@@ -256,7 +260,7 @@ const Movers = {
         if (partner.color !== p.color || partner.moved || !pieceDef(partner).castlePartner) continue;
         if (Math.abs(cc - c) < 3) continue;
         const k1 = c + dir, k2 = c + 2 * dir;
-        if (isAttacked(s, r, k1, enemy) || isAttacked(s, r, k2, enemy)) continue;
+        if (!noGuard && (isAttacked(s, r, k1, enemy) || isAttacked(s, r, k2, enemy))) continue;
         emit(r, k2, { castle: { rookFrom: [r, cc], rookTo: [r, k1], side: dir > 0 ? 'K' : 'Q' } });
       }
     };
@@ -335,6 +339,7 @@ function applyMove(s, m, promoType) {
     half: def.resetsClock || m.captured ? 0 : s.half + 1,
     full: s.full + (s.turn === 'b' ? 1 : 0),
     lastMove: { from: [m.fr, m.fc], to: [m.tr, m.tc] },
+    secondMove: null,
   };
   if (capturedRoyal) next.royalsLost = { ...(s.royalsLost || { w: null, b: null }), [capPiece.color]: capPiece.type };
   // onApply hooks may only change next.board / next.ep (rows are already copies).
@@ -351,15 +356,20 @@ function passTurn(s, m) {
     half: s.half + 1,
     full: s.full + (s.turn === 'b' ? 1 : 0),
     lastMove: { from: [m.fr, m.fc], to: [m.tr, m.tc], failed: true },
+    secondMove: null,
   };
 }
 
 function legalMoves(s) {
   let out = [];
+  const noGuard = hasModifier(s, NO_GUARDRAILS_ID);
+  const excludeId = s.secondMove ? s.secondMove.excludeId : null;
   forEachPiece(s, (p, r, c) => {
     if (p.color !== s.turn) return;
+    // Double Move: the second move must be made with a different piece.
+    if (excludeId != null && p.id === excludeId) return;
     for (const m of pseudoMoves(s, r, c))
-      if (!inCheck(applyMove(s, m), s.turn)) out.push(m);
+      if (noGuard || !inCheck(applyMove(s, m), s.turn)) out.push(m);
   });
   for (const h of hooks(s, 'filterLegal')) out = h(out) ?? out;
   return out;
@@ -375,6 +385,8 @@ function legalMoves(s) {
 //   7. scheduled events fire on their own cadence (e.g. the Item Roulette
 //      every 5 turns) — this works whether chaos mode is on or not
 function playMove(s, m, promoType, options = {}) {
+  const mover = s.turn;
+  const wasSecond = !!s.secondMove;
   let next = structuredClone(s);
   next.log = [];
   const ctx = { move: m, promoType, cancelled: false };
@@ -382,7 +394,33 @@ function playMove(s, m, promoType, options = {}) {
   next = ctx.cancelled ? passTurn(next, ctx.move) : applyMove(next, ctx.move, ctx.promoType);
   next.ply++;
   next.itemUsed = false;
-  if (next.skipTurn === next.turn) {
+  for (const h of hooks(next, 'afterMove')) h(ctx.move, ctx);
+
+  // Double Move: after a legal first move that does not give check and does
+  // not end the game, the same player makes a second move with a different
+  // piece. If the first move gives check (or ends the game), the turn passes.
+  let secondGranted = false;
+  if (hasModifier(next, DOUBLE_MOVE_ID) && !ctx.cancelled && !wasSecond) {
+    const enemy = opp(mover);
+    const enemyRoyalLost = next.royalsLost && next.royalsLost[enemy];
+    const gaveCheck = inCheck(next, enemy);
+    // next.turn is the enemy right now, so legalMoves(next) checks whether
+    // they have any reply at all (checkmate / stalemate end the game).
+    const enemyCanReply = !gaveCheck && !enemyRoyalLost && legalMoves(next).length > 0;
+    if (enemyCanReply) {
+      const secondMove = { color: mover, excludeId: m.piece.id };
+      const candidate = { ...next, turn: mover, secondMove };
+      if (legalMoves(candidate).length > 0) {
+        next.turn = mover;
+        next.secondMove = secondMove;
+        next.full = s.full;   // Black's half-move only counts once the turn really ends
+        secondGranted = true;
+      }
+    }
+  }
+
+  // Skip item: applies when the turn actually passes to the opponent.
+  if (!secondGranted && next.skipTurn === next.turn) {
     const skipped = next.skipTurn;
     next.skipTurn = null;
     // A player with no legal moves is checkmated (or stalemated): let that
@@ -393,10 +431,11 @@ function playMove(s, m, promoType, options = {}) {
       announce(next, `Skip! ${colorName(skipped)} loses a turn.`, { kind: 'item', icon: 'skip_next' });
     }
   }
-  for (const h of hooks(next, 'afterMove')) h(ctx.move, ctx);
   expireModifiers(next);
-  if (options.chaos?.enabled) next = chaosStep(next, options.chaos);
-  next = scheduledStep(next);
+  if (options.chaos?.enabled) {
+    next = chaosStep(next, options.chaos);
+    next = scheduledStep(next);
+  }
   return next;
 }
 
@@ -411,6 +450,9 @@ function isSafeChange(prev, next) {
   const royals = st => { const n = { w: 0, b: 0 }; forEachPiece(st, p => { if (isRoyal(st, p)) n[p.color]++; }); return n; };
   const a = royals(prev), b = royals(next);
   if (b.w < a.w || b.b < a.b) return false;
+  // No Guardrails also switches off the item/event safety check: kings may
+  // be left attacked by a random event or item.
+  if (hasModifier(next, NO_GUARDRAILS_ID) || hasModifier(prev, NO_GUARDRAILS_ID)) return true;
   const exposed = st => inCheck(st, opp(st.turn));
   return !exposed(next) || exposed(prev);
 }
@@ -538,6 +580,7 @@ function createState({ layout = STANDARD_LAYOUT, modifiers = [] } = {}) {
     inventory: { w: [], b: [] },
     itemUsed: false,
     skipTurn: null,
+    secondMove: null,
     chaos: { countdown: null },
     hasRoyal: { w: false, b: false },
     royalsLost: { w: null, b: null },
@@ -612,6 +655,7 @@ function positionKey(s, legal) {
       else k += (p.color === 'w' ? p.type.toUpperCase() : p.type) + (pieceDef(p).trackMoved && !p.moved ? '*' : '');
     }
   k += s.turn + s.modifiers.map(m => m.id).join(',');
+  if (s.secondMove) k += '|dm:' + s.secondMove.excludeId;
   k += legal.some(m => m.ep) ? sqName(s, s.ep.sq[0], s.ep.sq[1]) : '-';
   return k;
 }

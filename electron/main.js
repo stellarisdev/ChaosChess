@@ -125,7 +125,7 @@ if (!app.requestSingleInstanceLock()) {
     lockDownSession();
     serveAppFiles(ROOT);
     buildMenu();
-    registerWindowControls();
+    registerWindowControls(path.join(app.getPath('userData'), 'settings.json'));
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();

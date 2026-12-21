@@ -87,7 +87,7 @@
     <section class="match-setup" id="matchSetup" aria-label="Chaos rules">
       <div class="match-setup-info">
         <div class="match-setup-title"><span class="ms">casino</span>Chaos rules</div>
-        <div class="match-setup-desc">Chosen before the match and locked once it starts. Online games use the host’s choice.</div>
+        <div class="match-setup-desc">Chosen before the match and locked once it starts. Off = normal chess (no rules, events, items or permanent modifiers). Online games use the host’s choice.</div>
       </div>
       <div class="match-setup-controls">
         <div class="match-setup-toggle">
@@ -167,6 +167,7 @@
 <header class="app-bar">
   <div class="brand-icon"><span class="ms fill">crown</span></div>
   <h1>Chaos Chess<small>chess, but anything can happen</small></h1>
+  <div class="perm-splash" id="permSplash" hidden></div>
   <div class="mode-pill" id="modePill" hidden></div>
   <button type="button" class="icon-btn app-settings-btn" id="settingsBtn" title="Settings" aria-label="Settings"><span class="ms">settings</span></button>
 </header>
@@ -418,20 +419,11 @@
 
       <section class="settings-card">
         <div class="settings-title"><span class="ms">auto_awesome</span>Permanent modifiers</div>
-        <div class="setting-row">
-          <div class="setting-text">
-            <div class="setting-name">Chance per match</div>
-            <div class="setting-desc">Chance that a permanent modifier is rolled at the start of each new match. 0% turns it off.</div>
-          </div>
-          <div class="slider-wrap">
-            <input type="range" id="setPermChance" min="0" max="100" step="5" aria-label="Permanent modifier chance">
-            <span class="slider-val" id="setPermChanceVal">30%</span>
-          </div>
-        </div>
         <div class="setting-block">
           <div class="setting-name">Permanent modifier pool</div>
-          <div class="setting-desc">Pick which modifiers can be chosen to last the whole game. Only ticked modifiers are eligible;
-            at match start the roulette picks one from this pool.</div>
+          <div class="setting-desc">At the start of every match (when Chaos mode is on) the permanent-modifier roulette always spins
+            and picks from the ticked modifiers — or lands on <b>None</b> (“You got lucky.”), which means no permanent modifier.
+            The chance of landing on None depends on the chaos pace: Calm 80%, Normal 50%, Wild 15%.</div>
           <div class="perm-pool" id="permPoolList"></div>
         </div>
       </section>

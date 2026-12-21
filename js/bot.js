@@ -91,7 +91,10 @@ const Bot = (function () {
       // Capturing your own piece (Self-Capture) loses material, so order it
       // last instead of treating it like a winning capture.
       if (m.captured.color === m.piece.color) sc -= 2000 + (VALUE[m.captured.type] || 0);
-      else sc += 1000 + (VALUE[m.captured.type] || 0) - (VALUE[m.piece.type] || 0) / 10;
+      else {
+        sc += 1000 + (VALUE[m.captured.type] || 0) - (VALUE[m.piece.type] || 0) / 10;
+        if (m.captured.type === 'k') sc += 50000;   // No Guardrails: taking a king wins
+      }
     }
     if (m.ep) sc += 1000;
     if (m.promo) sc += 800;
@@ -107,6 +110,11 @@ const Bot = (function () {
   function negamax(s, depth, alpha, beta, cfg, deadline, aborted, ply) {
     nodes++;
     if ((nodes & 511) === 0 && Date.now() > deadline) { aborted.flag = true; return 0; }
+    // No Guardrails can leave a royal piece captured: losing a royal loses.
+    if (s.royalsLost) {
+      if (s.royalsLost[s.turn]) return -(MATE - ply);
+      if (s.royalsLost[opp(s.turn)]) return MATE - ply;
+    }
     const legal = legalMoves(s);
     if (!legal.length) return inCheck(s, s.turn) ? -(MATE - ply) : 0;
     if (depth <= 0) {

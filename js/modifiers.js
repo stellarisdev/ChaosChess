@@ -247,6 +247,20 @@ defineModifier({
 });
 
 defineModifier({
+  id: 'double-move', icon: 'keyboard_double_arrow_right',
+  name: 'Double Move',
+  description: 'Each turn you may move two different pieces: after your first move, if it does not give check or end the game, you make a second move with another piece. Each move must be legal on its own; if no other piece can move, the turn passes.',
+  duration: [8, 14],
+});
+
+defineModifier({
+  id: 'no-guardrails', icon: 'lock_open',
+  name: 'No Guardrails',
+  description: 'The safety rails are off: you may move into check, leave your king in check, ignore check, and castle while or through check. Items and events may also leave kings attacked. Capturing the king still ends the game.',
+  duration: [8, 14],
+});
+
+defineModifier({
   id: 'double-trouble', icon: 'view_column',
   name: 'Double Trouble',
   chaos: false,
