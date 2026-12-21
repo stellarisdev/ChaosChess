@@ -63,9 +63,11 @@ The app opens on a start screen with three modes; the **Menu** button returns th
 - Hold the **right mouse button** on a square and release it on another square to draw an arrow; nothing is drawn
   while the button is still held (like Chess.com). Drawing the same arrow again removes it. Arrows are **thick and
   blocky** with sharp mitred corners and a chunky arrowhead, and their colour is **always Chess.com yellow** (any
-  accent colour only affects the UI, not the arrows). They start and end **near the edges of the squares** rather
-  than at the centres, so they don't cover the pieces on the from/to squares. **Knight moves are drawn as a sharp
-  "L"** — the two-square leg first, then the one-square leg with the arrowhead pointing into the target square. A
+  accent colour only affects the UI, not the arrows). Like Chess.com, the tail **starts near the edge of the
+  source square** (so it doesn't cover the piece there), while the **arrowhead ends in the centre of the target
+  square** — so even arrows between adjacent squares have a full shaft and a proper arrowhead. **Knight moves are
+  drawn as a sharp "L"** — the two-square leg first, then the one-square leg with the arrowhead pointing into the
+  target square. A
   plain **right-click** on a square toggles a highlight mark (red by default, or yellow when *Modifier-coloured
   arrows* is on). Multiple arrows and marks can be drawn at once.
 - With **Modifier-coloured arrows** enabled (Settings → Sound & planning), hold **Shift** / **Ctrl** / **Alt** while

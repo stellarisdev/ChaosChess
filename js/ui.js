@@ -902,8 +902,9 @@ function arrowWaypoints(x1, y1, x2, y2) {
 
 function arrowSvg(x1, y1, x2, y2, cls) {
   const pts = arrowWaypoints(x1, y1, x2, y2);
-  // Start and end nearer the tile edges rather than the square centres, so
-  // arrows don't sit on top of the pieces on the from/to squares.
+  // Like Chess.com: the tail starts near the edge of the source tile (so it
+  // doesn't cover the piece there), while the arrowhead ends in the exact
+  // centre of the target square.
   const TRIM = 0.32;
   const [ax, ay] = pts[0], [bx0, by0] = pts[1];
   const l0 = Math.hypot(bx0 - ax, by0 - ay);
@@ -916,8 +917,7 @@ function arrowSvg(x1, y1, x2, y2, cls) {
   const len = Math.hypot(dx, dy);
   if (len < 0.14) return '';
   const ux = dx / len, uy = dy / len;
-  const t1 = Math.min(TRIM, len * 0.4);
-  const tipX = tx - ux * t1, tipY = ty - uy * t1;
+  const tipX = tx, tipY = ty;
 
   // Trimmed waypoints: start → (corner) → tip.
   const wp = pts.map(p => [p[0], p[1]]);
