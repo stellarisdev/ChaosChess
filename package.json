@@ -1,0 +1,131 @@
+{
+  "name": "chaos-chess",
+  "productName": "Chaos Chess",
+  "version": "1.0.0",
+  "description": "Chess, but anything can happen — standard chess plus chaos rules, board events, items and a dice-rolling item roulette. Fully offline.",
+  "homepage": "https://github.com/stellarisdev/ChaosChess",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/stellarisdev/ChaosChess.git"
+  },
+  "bugs": {
+    "url": "https://github.com/stellarisdev/ChaosChess/issues"
+  },
+  "author": "Chaos Chess <chaoschess@users.noreply.github.com>",
+  "license": "MIT",
+  "private": true,
+  "main": "electron/main.js",
+  "desktopName": "chaos-chess.desktop",
+  "scripts": {
+    "start": "electron .",
+    "dist:linux": "electron-builder --linux --x64 --publish never",
+    "dist:win": "electron-builder --win --x64 --publish never",
+    "dist:mac": "electron-builder --mac --publish never",
+    "dist": "electron-builder --linux --win --x64 --publish never"
+  },
+  "devDependencies": {
+    "electron": "45.8.2",
+    "electron-builder": "26.18.0"
+  },
+  "trustedDependencies": [
+    "electron"
+  ],
+  "build": {
+    "appId": "com.chaoschess.app",
+    "productName": "Chaos Chess",
+    "copyright": "Copyright © 2026 Chaos Chess",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "index.html",
+      "css/**/*",
+      "js/**/*",
+      "assets/**/*",
+      "electron/**/*"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "executableName": "chaos-chess",
+      "category": "Game",
+      "synopsis": "Chess, but anything can happen",
+      "description": "Chaos Chess: standard chess plus chaos rules, board events, items and a dice-rolling item roulette. Fully offline — no internet connection needed.",
+      "maintainer": "Chaos Chess <chaoschess@users.noreply.github.com>",
+      "desktop": {
+        "entry": {
+          "Name": "Chaos Chess",
+          "Comment": "Chess, but anything can happen",
+          "Categories": "Game;BoardGame;",
+          "StartupWMClass": "chaos-chess"
+        }
+      },
+      "syncDesktopName": true
+    },
+    "appImage": {
+      "artifactName": "ChaosChess-${version}-linux-x86_64.AppImage"
+    },
+    "deb": {
+      "artifactName": "ChaosChess-${version}-linux-amd64.deb"
+    },
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        },
+        {
+          "target": "portable",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "artifactName": "ChaosChess-${version}-windows-setup.exe",
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Chaos Chess"
+    },
+    "portable": {
+      "artifactName": "ChaosChess-${version}-windows-portable.exe"
+    },
+    "mac": {
+      "category": "public.app-category.board-games",
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "dmg": {
+      "artifactName": "ChaosChess-${version}-macos-${arch}.dmg"
+    }
+  }
+}

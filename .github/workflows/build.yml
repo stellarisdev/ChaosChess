@@ -1,0 +1,51 @@
+# Builds the desktop app for Linux, Windows and macOS on GitHub-hosted runners.
+# Trigger it manually (Actions → "Build desktop apps" → Run workflow) or push a
+# version tag like v1.0.0. Installers/artifacts are attached to each run.
+name: Build desktop apps
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ['v*']
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux
+            os: ubuntu-latest
+            command: npm run dist:linux
+            artifacts: |
+              dist/*.AppImage
+              dist/*.deb
+          - name: Windows
+            os: windows-latest
+            command: npm run dist:win
+            artifacts: |
+              dist/*.exe
+          - name: macOS
+            os: macos-latest
+            command: npm run dist:mac
+            artifacts: |
+              dist/*.dmg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install dependencies
+        run: npm install
+      - name: Build
+        run: ${{ matrix.command }}
+        env:
+          # Unsigned builds (no paid certificates). Remove once signing secrets exist.
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ChaosChess-${{ matrix.name }}
+          path: ${{ matrix.artifacts }}
+          if-no-files-found: error

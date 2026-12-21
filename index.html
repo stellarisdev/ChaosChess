@@ -1,0 +1,415 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="dark">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="color-scheme" content="dark light">
+<title>Chaos Chess</title>
+<script src="js/theme-init.js"></script>
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+
+<!-- ===================== Start screen: pick a mode ===================== -->
+<div class="menu-screen" id="menuScreen" hidden>
+  <div class="menu-panel" id="menuMain">
+    <div class="menu-head">
+      <div class="brand-icon big"><span class="ms fill">crown</span></div>
+      <div>
+        <h2>Chaos Chess</h2>
+        <p>chess, but anything can happen</p>
+      </div>
+      <button type="button" class="icon-btn menu-settings-btn" id="menuSettingsBtn" title="Settings"><span class="ms">settings</span></button>
+    </div>
+    <div class="menu-notice" id="menuNotice" hidden></div>
+
+    <div class="mode-cards">
+      <!-- Single-player vs bot -->
+      <section class="mode-card">
+        <div class="mode-icon"><span class="ms fill">smart_toy</span></div>
+        <h3>Single-player</h3>
+        <p class="mode-desc">Take on the bot. Chaos rules, board events and items are all in play — the bot knows how to use them.</p>
+        <div class="mode-opt">
+          <span class="mode-opt-label">Difficulty</span>
+          <div class="segmented small" id="botLevel" role="group" aria-label="Bot difficulty">
+            <button type="button" data-level="easy">Easy</button>
+            <button type="button" data-level="medium" class="sel">Medium</button>
+            <button type="button" data-level="hard">Hard</button>
+          </div>
+        </div>
+        <div class="mode-opt">
+          <span class="mode-opt-label">You play</span>
+          <div class="segmented small" id="botSide" role="group" aria-label="Your colour">
+            <button type="button" data-side="w" class="sel">White</button>
+            <button type="button" data-side="b">Black</button>
+          </div>
+        </div>
+        <button type="button" class="btn filled mode-go" id="startBotBtn"><span class="ms">play_arrow</span>Start vs Bot</button>
+      </section>
+
+      <!-- Local hot-seat -->
+      <section class="mode-card">
+        <div class="mode-icon"><span class="ms fill">group</span></div>
+        <h3>Local Multiplayer</h3>
+        <p class="mode-desc">Two players, one device. Take turns on the same board — the classic Chaos Chess experience.</p>
+        <button type="button" class="btn filled mode-go" id="startLocalBtn"><span class="ms">play_arrow</span>Start Local Game</button>
+      </section>
+
+      <!-- Online, peer-to-peer -->
+      <section class="mode-card">
+        <div class="mode-icon"><span class="ms fill">public</span></div>
+        <h3>Online Multiplayer</h3>
+        <p class="mode-desc">Play a friend over a direct, encrypted peer-to-peer link. Swap two invite codes to connect — no accounts, no servers.</p>
+        <div class="mode-online-actions">
+          <button type="button" class="btn filled" id="hostBtn"><span class="ms">wifi_tethering</span>Host a Game</button>
+          <button type="button" class="btn" id="joinBtn"><span class="ms">link</span>Join a Game</button>
+        </div>
+      </section>
+    </div>
+
+    <!-- Chaos rules: picked before the match and locked once it starts -->
+    <section class="match-setup" id="matchSetup" aria-label="Chaos rules">
+      <div class="match-setup-info">
+        <div class="match-setup-title"><span class="ms">casino</span>Chaos rules</div>
+        <div class="match-setup-desc">Chosen before the match and locked once it starts. Online games use the host’s choice.</div>
+      </div>
+      <div class="match-setup-controls">
+        <div class="match-setup-toggle">
+          <div class="card-text">
+            <div class="card-title">Chaos mode</div>
+            <div class="card-desc">Random rules &amp; board events</div>
+          </div>
+          <label class="m3-switch">
+            <input type="checkbox" id="chaosToggle" checked>
+            <span class="track"></span><span class="thumb"></span>
+          </label>
+        </div>
+        <div class="segmented pace" id="chaosPace" role="group" aria-label="Chaos frequency">
+          <button type="button" data-pace="calm"><span class="ms">spa</span>Calm</button>
+          <button type="button" data-pace="normal" class="sel"><span class="ms">bolt</span>Normal</button>
+          <button type="button" data-pace="wild"><span class="ms">local_fire_department</span>Wild</button>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- Online lobby (host / join) -->
+  <div class="menu-panel lobby" id="lobbyPanel" hidden>
+    <div class="lobby-head">
+      <button type="button" class="icon-btn" id="lobbyBack" title="Back"><span class="ms">arrow_back</span></button>
+      <h2 id="lobbyTitle">Host a Game</h2>
+    </div>
+
+    <div id="hostLobby">
+      <div class="lobby-step lobby-side">
+        <span class="lobby-label">You play</span>
+        <div class="segmented small" id="hostSide" role="group" aria-label="Your colour">
+          <button type="button" data-side="w" class="sel">White</button>
+          <button type="button" data-side="b">Black</button>
+        </div>
+      </div>
+      <div class="lobby-step">
+        <div class="lobby-label"><b>1.</b> Create an invite code, then send it to your friend (any chat or email works)</div>
+        <textarea id="hostOffer" class="code-box" readonly rows="4" placeholder="Click “Create invite code”…" spellcheck="false" aria-label="Invite code"></textarea>
+        <div class="lobby-row">
+          <button type="button" class="btn filled" id="hostCreateBtn"><span class="ms">add_link</span>Create invite code</button>
+          <button type="button" class="btn" id="hostCopyOffer" disabled><span class="ms">content_copy</span>Copy code</button>
+        </div>
+      </div>
+      <div class="lobby-step">
+        <div class="lobby-label"><b>2.</b> Paste the reply code they send back, then connect</div>
+        <textarea id="hostAnswer" class="code-box" rows="3" placeholder="Paste your friend’s reply code here…" spellcheck="false" autocomplete="off" aria-label="Reply code"></textarea>
+        <div class="lobby-row">
+          <button type="button" class="btn filled" id="hostConnectBtn"><span class="ms">link</span>Connect</button>
+        </div>
+      </div>
+    </div>
+
+    <div id="joinLobby" hidden>
+      <div class="lobby-step">
+        <div class="lobby-label"><b>1.</b> Paste the invite code the host sent you</div>
+        <textarea id="joinOffer" class="code-box" rows="3" placeholder="Paste the invite code here…" spellcheck="false" autocomplete="off" aria-label="Invite code"></textarea>
+        <div class="lobby-row">
+          <button type="button" class="btn filled" id="joinCreateBtn"><span class="ms">add_link</span>Create reply code</button>
+        </div>
+      </div>
+      <div class="lobby-step">
+        <div class="lobby-label"><b>2.</b> Send this reply code back to the host — you’ll connect as soon as they paste it in</div>
+        <textarea id="joinAnswer" class="code-box" readonly rows="4" placeholder="Your reply code will appear here…" spellcheck="false" aria-label="Reply code"></textarea>
+        <div class="lobby-row">
+          <button type="button" class="btn" id="joinCopyAnswer" disabled><span class="ms">content_copy</span>Copy reply code</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="lobby-status" id="lobbyStatus"></div>
+    <div class="hint lobby-note"><span class="ms xs">lock</span> Direct WebRTC peer-to-peer connection with built-in end-to-end encryption — game data never
+      passes through a server. Only public STUN servers are contacted to discover your address (not needed on the same network).</div>
+  </div>
+</div>
+
+<header class="app-bar">
+  <div class="brand-icon"><span class="ms fill">crown</span></div>
+  <h1>Chaos Chess<small>chess, but anything can happen</small></h1>
+  <div class="mode-pill" id="modePill" hidden></div>
+  <button type="button" class="icon-btn app-settings-btn" id="settingsBtn" title="Settings" aria-label="Settings"><span class="ms">settings</span></button>
+</header>
+
+<div class="app">
+  <div class="board-col" id="boardCol">
+    <div class="player" id="topBar"></div>
+    <div class="board-wrap" id="boardWrap">
+      <div id="board"></div>
+      <svg id="boardArrows" class="board-arrows" aria-hidden="true" focusable="false"></svg>
+      <div id="toasts"></div>
+    </div>
+    <div class="player" id="bottomBar"></div>
+  </div>
+
+  <div class="panel">
+    <button type="button" class="icon-btn panel-close" id="panelCloseBtn" title="Hide controls"><span class="ms">close</span></button>
+    <div id="status"></div>
+
+    <div class="tabs" id="tabs" role="tablist">
+      <button class="tab sel" data-tab="moves" role="tab">
+        <span class="ms">format_list_numbered</span>Moves
+        <span class="badge" id="movesBadge" hidden></span>
+      </button>
+      <button class="tab" data-tab="modifiers" role="tab">
+        <span class="ms">extension</span>Modifiers
+        <span class="badge" id="modsBadge" hidden></span>
+      </button>
+      <button class="tab" data-tab="chaos" role="tab">
+        <span class="ms">casino</span>Chaos
+      </button>
+    </div>
+
+    <div class="tab-content" id="tab-moves">
+      <div class="review-bar" id="reviewBar" hidden>
+        <button type="button" class="icon-btn" id="revFirst" title="Start of the game (Home)"><span class="ms">first_page</span></button>
+        <button type="button" class="icon-btn" id="revPrev" title="Previous move (←)"><span class="ms">chevron_left</span></button>
+        <div class="review-label" id="reviewLabel">Live</div>
+        <button type="button" class="icon-btn" id="revNext" title="Next move (→)"><span class="ms">chevron_right</span></button>
+        <button type="button" class="icon-btn" id="revLast" title="Latest position (End)"><span class="ms">last_page</span></button>
+        <button type="button" class="rev-live" id="revLive" title="Return to the live position (Esc)"><span class="ms">sensors</span>Live</button>
+      </div>
+      <div class="moves" id="moves"><table><tbody id="moveBody"></tbody></table></div>
+    </div>
+
+    <div class="tab-content library" id="tab-modifiers" hidden>
+      <div class="lib-note"><span class="ms">lock</span><span>Reference only — rules and board events are applied automatically by chaos during a match and can’t be changed by hand.</span></div>
+      <div class="lib-heading">Rules</div>
+      <div id="ruleList"></div>
+      <div class="lib-heading">Board events</div>
+      <div id="eventList"></div>
+      <div class="lib-heading">Items</div>
+      <div id="itemList"></div>
+    </div>
+
+    <div class="tab-content" id="tab-chaos" hidden>
+      <div class="settings">
+        <div class="card">
+          <div class="card-row">
+            <span class="ms fill">casino</span>
+            <div class="card-text">
+              <div class="card-title" id="chaosSummaryTitle">Chaos mode</div>
+              <div class="card-desc" id="chaosSummaryDesc">Chosen before the match — locked for this game.</div>
+            </div>
+            <span class="lock-chip"><span class="ms xs">lock</span>Locked</span>
+          </div>
+        </div>
+
+        <div class="section-title"><span class="ms">bolt</span>In effect</div>
+        <div class="chips" id="effects"></div>
+
+        <div class="hint">Every few turns chaos applies a rule for a while, or shakes the board with an event.
+          Every 5 turns — once each player has moved 5 times — the Item Roulette runs and both players win a
+          random item; use yours on your turn. Rules and events are automatic and can’t be applied or removed
+          by hand during a game.</div>
+      </div>
+    </div>
+
+    <div class="buttons">
+      <button type="button" class="btn" id="menuBtn" title="Back to the menu"><span class="ms">home</span>Menu</button>
+      <button type="button" class="btn" id="undoBtn" title="Undo (Ctrl+Z)"><span class="ms">undo</span>Undo</button>
+      <button type="button" class="btn" id="flipBtn" title="Flip board"><span class="ms">flip_camera_android</span>Flip</button>
+      <button type="button" class="btn filled" id="newBtn" title="New game"><span class="ms">restart_alt</span>New</button>
+    </div>
+  </div>
+</div>
+
+
+<!-- Board-focus layout: floating controls button + scrim for the slide-in panel -->
+<button type="button" class="focus-fab" id="focusPanelBtn" title="Show controls"><span class="ms">tune</span><span>Controls</span></button>
+<div class="panel-scrim" id="panelScrim"></div>
+
+<!-- ===================== Settings ===================== -->
+<div class="settings-screen" id="settingsScreen" hidden>
+  <div class="settings-panel">
+    <div class="settings-head">
+      <button type="button" class="icon-btn" id="settingsBack" title="Back"><span class="ms">arrow_back</span></button>
+      <h2>Settings</h2>
+      <button type="button" class="btn settings-reset" id="settingsReset" title="Restore the default settings"><span class="ms">restart_alt</span>Reset</button>
+    </div>
+    <div class="settings-body">
+      <section class="settings-card">
+        <div class="settings-title"><span class="ms">palette</span>Appearance</div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Theme</div>
+            <div class="setting-desc">Light, dark, or follow your system setting.</div>
+          </div>
+          <div class="segmented small" id="setTheme" role="group" aria-label="Theme mode">
+            <button type="button" data-mode="light"><span class="ms xs">light_mode</span>Light</button>
+            <button type="button" data-mode="dark"><span class="ms xs">dark_mode</span>Dark</button>
+            <button type="button" data-mode="system"><span class="ms xs">brightness_auto</span>System</button>
+          </div>
+        </div>
+        <div class="setting-block">
+          <div class="setting-name">Accent colour</div>
+          <div class="setting-desc">Colours buttons, highlights, focus rings and selection tints. It automatically deepens in light
+            mode and lightens in dark mode — each swatch shows both halves.</div>
+          <div class="accent-row" id="accentRow"></div>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <div class="settings-title"><span class="ms">dashboard</span>Layout</div>
+        <div class="choice-grid" id="layoutChoices"></div>
+      </section>
+
+      <section class="settings-card">
+        <div class="settings-title"><span class="ms">grid_on</span>Board &amp; display</div>
+        <div class="setting-block">
+          <div class="setting-name">Board colour</div>
+          <div class="setting-desc">The board keeps its light colours in both themes, as before.</div>
+          <div class="board-theme-row" id="boardThemeRow"></div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Board size</div>
+            <div class="setting-desc">Scale the board from 60% to 100% of its normal maximum size.</div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="setBoardScale" min="60" max="100" step="5" aria-label="Board size">
+            <span class="slider-val" id="setBoardScaleVal">100%</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Coordinates</div>
+            <div class="setting-desc">Show the rank and file labels on the board.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setCoords"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Legal-move hints</div>
+            <div class="setting-desc">Show dots and capture rings for the moves the selected piece can make.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setHints"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Reduce motion</div>
+            <div class="setting-desc">Turn off interface animations and transitions.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setReduceMotion"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <div class="settings-title"><span class="ms">sports_esports</span>Play &amp; input</div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Highlights</div>
+            <div class="setting-desc">Tint the last move and a king in check on the board. Selection highlights are unchanged.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setHighlights"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Captured pieces</div>
+            <div class="setting-desc">Show captured pieces and the material lead under each player’s name.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setCaptured"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Auto-queen promotion</div>
+            <div class="setting-desc">Always promote pawns to a queen without opening the promotion picker.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setAutoQueen"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Click-to-move only</div>
+            <div class="setting-desc">Turn off drag-and-drop: move by clicking the piece, then its destination square.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setClickOnly"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Auto-flip in local games</div>
+            <div class="setting-desc">In local multiplayer, rotate the board so the player to move is always at the bottom.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setAutoFlipLocal"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Confirm New Game / Menu</div>
+            <div class="setting-desc">Ask first when New Game or Menu would interrupt a game in progress.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setConfirmActions"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Remember last game setup</div>
+            <div class="setting-desc">Restore your last bot difficulty, colour, chaos mode &amp; pace, and host colour on the start screen.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setRememberSetup"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+      </section>
+
+      <section class="settings-card">
+        <div class="settings-title"><span class="ms">graphic_eq</span>Sound &amp; planning</div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Sound effects</div>
+            <div class="setting-desc">Play sounds for moves, captures, checks, the item roulette and game end.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setSound"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Volume</div>
+            <div class="setting-desc">Loudness of all sound effects.</div>
+          </div>
+          <div class="slider-wrap">
+            <input type="range" id="setVolume" min="0" max="100" step="5" aria-label="Sound volume">
+            <span class="slider-val" id="setVolumeVal">100%</span>
+          </div>
+        </div>
+        <div class="setting-row">
+          <div class="setting-text">
+            <div class="setting-name">Modifier-coloured arrows</div>
+            <div class="setting-desc">While right-dragging, hold Shift for green, Ctrl for red or Alt for blue arrows and square marks.
+              Plain drags use the accent colour.</div>
+          </div>
+          <label class="m3-switch"><input type="checkbox" id="setColorArrows"><span class="track"></span><span class="thumb"></span></label>
+        </div>
+      </section>
+    </div>
+  </div>
+</div>
+
+<!-- Plain scripts (not ES modules) so the page works straight from file:// -->
+<script src="js/engine.js"></script>
+<script src="js/pieces.js"></script>
+<script src="js/modifiers.js"></script>
+<script src="js/items.js"></script>
+<script src="js/bot.js"></script>
+<script src="js/online.js"></script>
+<script src="js/ui.js"></script>
+</body>
+</html>
