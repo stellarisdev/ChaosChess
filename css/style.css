@@ -1269,3 +1269,84 @@ html[data-layout="focus"] #status { padding-right: 54px; }
 .confirm-badge .ms { font-size: 26px; }
 .confirm-dialog .dialog-sub { line-height: 1.45; }
 .confirm-dialog .dialog-actions { margin-top: 20px; }
+
+/* ---------- Custom window title bar (Electron desktop app) ----------
+   Hidden in a plain browser. In the desktop app the title bar replaces
+   the in-game app bar: the brand, mode pill and settings button live in
+   the draggable bar alongside the window controls. */
+.titlebar { display: none; }
+html[data-titlebar="on"] { --titlebar-h: 40px; }
+html[data-titlebar="on"] .titlebar {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 100;
+  height: var(--titlebar-h);
+  display: flex; align-items: center; gap: 10px;
+  padding: 0 6px 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--divider);
+  color: var(--on-surface);
+  -webkit-app-region: drag;
+  user-select: none; -webkit-user-select: none;
+}
+.titlebar-brand { display: flex; align-items: center; gap: 8px; min-width: 0; flex: none; }
+.titlebar-icon {
+  width: 24px; height: 24px; flex: none; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--primary-container); color: var(--on-primary-container);
+}
+.titlebar-icon .ms { font-size: 15px; }
+.titlebar-title { font: 500 13px/18px "Roboto", system-ui, sans-serif; letter-spacing: .02em; white-space: nowrap; }
+.titlebar-sub {
+  font: var(--type-label); color: var(--on-surface-variant);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding-left: 2px;
+}
+.titlebar-tools {
+  margin-left: auto; display: flex; align-items: center; gap: 6px; flex: none;
+  -webkit-app-region: no-drag;
+}
+.titlebar-tools[hidden] { display: none; }
+/* When the tools are hidden (start screen / settings), the window buttons
+   take over the auto margin so they stay pinned to the right edge. */
+.titlebar-tools[hidden] + .titlebar-controls { margin-left: auto; }
+.titlebar-tools .app-settings-btn { width: 32px; height: 32px; }
+.titlebar-tools .app-settings-btn .ms { font-size: 20px; }
+.titlebar-tools .mode-pill { height: 28px; padding: 0 10px; }
+.titlebar-tools .mode-pill .ms { font-size: 15px; }
+.titlebar-controls {
+  display: flex; align-items: center; gap: 2px; flex: none;
+  -webkit-app-region: no-drag;
+}
+.titlebar-controls[hidden] { display: none; }
+.titlebar-btn {
+  width: 32px; height: 28px; padding: 0; border: none; border-radius: var(--shape-full);
+  display: grid; place-items: center;
+  background: none; color: var(--on-surface-variant); cursor: pointer;
+}
+.titlebar-btn .ms { font-size: 18px; }
+.titlebar-btn:hover { background: var(--state-10); color: var(--on-surface); }
+.titlebar-btn.close:hover { background: #c42b1c; color: #fff; }
+.titlebar-btn:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+
+/* macOS keeps its native traffic lights (titleBarStyle: hiddenInset) */
+html[data-titlebar="on"][data-platform="darwin"] .titlebar { padding-left: 80px; }
+
+/* Layout below the custom title bar */
+html[data-titlebar="on"] body { padding-top: calc(var(--titlebar-h) + 16px); }
+html[data-titlebar="on"] .app-bar { display: none; }
+html[data-titlebar="on"] .menu-screen,
+html[data-titlebar="on"] .settings-screen { top: var(--titlebar-h); }
+html[data-titlebar="on"] .scrim,
+html[data-titlebar="on"] .panel-scrim { top: var(--titlebar-h); }
+html[data-titlebar="on"][data-layout="focus"] .panel { top: calc(var(--titlebar-h) + 12px); }
+
+@media (max-width: 1100px) {
+  html[data-titlebar="on"] body { padding-top: calc(var(--titlebar-h) + 8px); }
+}
+@media (max-width: 760px) {
+  .titlebar-sub { display: none; }
+  .titlebar-tools { gap: 4px; }
+  .titlebar-tools .mode-pill span:not(.ms) { max-width: 96px; overflow: hidden; text-overflow: ellipsis; }
+}
+@media (max-width: 520px) {
+  .titlebar-title { display: none; }
+  .titlebar-tools .mode-pill span:not(.ms) { display: none; }
+}

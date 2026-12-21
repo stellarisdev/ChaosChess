@@ -288,15 +288,55 @@ function setFocusPanel(open) {
   else document.documentElement.classList.add('focus-panel-open');
 }
 
+// ----- Custom window title bar (Electron desktop app) -------------------
+// In the desktop app the system title bar is replaced by an app-styled one.
+// In a browser (or the test harness) window.chaosWindow doesn't exist, so
+// the title bar stays hidden and the regular in-app header is used.
+function syncTitlebar() {
+  const tools = $('titlebarTools');
+  if (tools && document.documentElement.dataset.titlebar === 'on') tools.hidden = menuOpen || settingsOpen;
+}
+function initTitlebar() {
+  const api = typeof window !== 'undefined' ? window.chaosWindow : null;
+  if (!api) return;
+  const de = document.documentElement;
+  de.dataset.titlebar = 'on';
+  de.dataset.platform = api.platform || 'linux';
+  // The in-app header's mode pill and settings button move into the title bar.
+  const tools = $('titlebarTools');
+  if (tools) tools.append($('modePill'), $('settingsBtn'));
+  const controls = $('titlebarControls');
+  if (controls && api.platform === 'darwin') {
+    // macOS keeps its native traffic lights (titleBarStyle: hiddenInset).
+    controls.hidden = true;
+  } else if (controls) {
+    const maxIcon = $('tbMaxIcon'), maxBtn = $('tbMax');
+    const setMax = max => {
+      if (!maxIcon || !maxBtn) return;
+      maxIcon.textContent = max ? 'filter_none' : 'crop_square';
+      maxBtn.title = max ? 'Restore' : 'Maximize';
+      maxBtn.setAttribute('aria-label', max ? 'Restore' : 'Maximize');
+    };
+    $('tbMin').addEventListener('click', () => api.minimize());
+    maxBtn.addEventListener('click', () => { Promise.resolve(api.toggleMaximize()).then(setMax).catch(() => {}); });
+    $('tbClose').addEventListener('click', () => api.close());
+    Promise.resolve(api.isMaximized()).then(setMax).catch(() => {});
+    if (typeof api.onMaximizedChange === 'function') api.onMaximizedChange(setMax);
+  }
+  syncTitlebar();
+}
+
 // ----- Settings screen ----------------------------------------------------
 function openSettings() {
   settingsOpen = true;
+  syncTitlebar();
   renderSettings();
   $('settingsScreen').hidden = false;
 }
 function closeSettings() {
   settingsOpen = false;
   $('settingsScreen').hidden = true;
+  syncTitlebar();
 }
 
 function renderSettings() {
@@ -1803,6 +1843,7 @@ function openMenu() {
   pendingPromo = null; selected = null; endDrag();
   busy = false;
   menuOpen = true;
+  syncTitlebar();
   mode = 'local';          // the board underneath returns to plain local defaults
   flipped = false;
   $('menuScreen').hidden = false;
@@ -1817,6 +1858,7 @@ function openMenu() {
 function closeMenu() {
   menuOpen = false;
   $('menuScreen').hidden = true;
+  syncTitlebar();
 }
 function startLocalGame() {
   stopBot(); closeNet();
@@ -2553,6 +2595,7 @@ $('joinCreateBtn').addEventListener('click', joinCreateReply);
 $('joinCopyAnswer').addEventListener('click', () => copyCode($('joinAnswer').value, $('joinCopyAnswer')));
 for (const id of ['hostOffer', 'joinAnswer']) $(id).addEventListener('focus', e => e.target.select());
 
+initTitlebar();             // Electron only: swap the system title bar for the app-styled one
 loadSettings();
 applySettings();            // theme, accent colour, board colours, layout & display options
 initSettingsUI();

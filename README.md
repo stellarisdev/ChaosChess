@@ -126,9 +126,11 @@ The gear button in the app bar (or on the start screen) opens **Settings**; ever
 - **No payload surface:** remote data is only ever rendered through `textContent` and validated
   numeric/whitelisted state — never as HTML, never `eval`'d, never fetched, no chat or custom strings.
 - **App hardening:** the Electron renderer is sandboxed (`contextIsolation`, no Node integration, `sandbox: true`);
-  the app is served from a custom `app://` scheme with a strict Content-Security-Policy (no remote scripts,
-  styles, connections or frames; WebAssembly allowed only for the bundled Stockfish); every web permission is
-  denied except clipboard-write for the "Copy code" buttons; navigation and popups are blocked.
+  the only preload bridge exposes four window-chrome actions (minimize, maximize/restore, close, maximized state)
+  through an allow-listed IPC module; the app is served from a custom `app://` scheme with a strict
+  Content-Security-Policy (no remote scripts, styles, connections or frames; WebAssembly allowed only for the
+  bundled Stockfish); every web permission is denied except clipboard-write for the "Copy code" buttons;
+  navigation and popups are blocked.
 - Online matches disable **Undo**; the guest cannot restart (the host can restart for both). Chaos settings are
   chosen before the match and locked, and rules/events are automatic for everyone. A guest using an item that turns
   out to be unusable is simply re-synced.
@@ -146,6 +148,16 @@ workers are blocked from `file://`; the Electron desktop app is the primary way 
 
 The desktop build wraps the same web app in a native window (`electron/main.js`). Packaging is configured with
 `electron-builder` in `package.json` → `"build"`.
+
+- **Custom title bar:** instead of the system title bar, the window has an app-styled 40 px title bar that follows
+  the chosen light/dark theme and accent colour. It is draggable, double-clicks to maximize/restore, and contains
+  the app brand, the mode pill (in a game), the Settings button, and Minimize / Maximize / Close buttons.
+  - Windows & Linux use a frameless window with these custom buttons.
+  - macOS keeps its native traffic lights (with room reserved for them) over the same custom bar.
+  - The page talks to Electron only through `electron/preload.js` (a sandboxed `contextBridge` with just the
+    window-control functions) and `electron/window-controls.js` (allow-listed IPC, app:// top-level frame only).
+  - In a plain browser (`index.html` opened directly) there is no native window to frame, so the title bar stays
+    hidden and the regular in-app header is used.
 
 ### Requirements
 - Node.js 22.12+ (or Bun). Dev dependencies: `electron` 45 and `electron-builder` 26.

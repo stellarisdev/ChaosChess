@@ -8,10 +8,13 @@
 const path = require('path');
 const { app, BrowserWindow, Menu, screen, session, shell } = require('electron');
 const { registerScheme, serveAppFiles, BASE_URL } = require('./protocol');
+const { registerWindowControls } = require('./window-controls');
 
 const APP_TITLE = 'Chaos Chess';
 const ROOT = path.join(__dirname, '..');
 const ICON = path.join(ROOT, 'assets', 'icons', 'icon.png');
+const PRELOAD = path.join(__dirname, 'preload.js');
+const IS_MAC = process.platform === 'darwin';
 
 let win = null;
 
@@ -30,7 +33,13 @@ function createWindow() {
     icon: ICON,
     show: false,                 // shown once the page has painted (no white flash)
     backgroundColor: '#10140f',
+    // Custom app-styled title bar: frameless on Windows/Linux with our own
+    // window buttons; macOS keeps its native traffic lights over our bar.
+    ...(IS_MAC
+      ? { titleBarStyle: 'hiddenInset', trafficLightPosition: { x: 14, y: 13 } }
+      : { frame: false }),
     webPreferences: {
+      preload: PRELOAD,
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
@@ -42,6 +51,15 @@ function createWindow() {
   win.once('ready-to-show', () => win.show());
   win.loadURL(BASE_URL);
   win.on('closed', () => { win = null; });
+
+  // Keep the renderer's maximize/restore button in sync however the window
+  // state changes (our button, double-clicking the title bar, OS shortcuts).
+  const sendMaximized = () => {
+    if (win && !win.isDestroyed()) win.webContents.send('window:maximized-changed', win.isMaximized());
+  };
+  win.on('maximize', sendMaximized);
+  win.on('unmaximize', sendMaximized);
+  win.on('restore', sendMaximized);
 
   // The game has no external links, but never let the window navigate away
   // from the local app or open popups; any web link goes to the real browser.
@@ -107,6 +125,7 @@ if (!app.requestSingleInstanceLock()) {
     lockDownSession();
     serveAppFiles(ROOT);
     buildMenu();
+    registerWindowControls();
     createWindow();
     app.on('activate', () => {
       if (BrowserWindow.getAllWindows().length === 0) createWindow();
